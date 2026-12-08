@@ -1752,7 +1752,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261123-205523';
+const APP_BUILD = '20261208-203012';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2120,7 +2120,7 @@ function renderTray(animate) {
 
 /* Turn dice text into roll buttons. Works on already-escaped text. */
 function linkify(t) {
-  return t.replace(/(?<![A-Za-z#&\d])(?:([+\-−]\d+)(?=\s+to hit)|(?<=Attack Roll:\s?)([+\-−]\d+)|(\d*)d(\d+)((?:\s*[+\-−]\s*\d+)?)(?![A-Za-z\d]))/g,
+  return t.replace(/(?<![A-Za-z#&\d])(?:([+\-−]\d+)(?=\s+(?:to hit|para acertar))|(?<=(?:Attack Roll|Jogada de Ataque):\s?)([+\-−]\d+)|(\d*)d(\d+)((?:\s*[+\-−]\s*\d+)?)(?![A-Za-z\d]))/g,
     (m, hit1, hit2, n, f, k) => {
       if (hit1 || hit2) { const b = (hit1 || hit2).replace('−', '-'); return `<button type="button" class="roll" data-roll="1d20${b}" data-kind="attack">${m}</button>`; }
       const expr = `${n || 1}d${f}${(k || '').replace(/\s|−/g, s => s === '−' ? '-' : '')}`;
