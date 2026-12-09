@@ -1792,7 +1792,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-193734';
+const APP_BUILD = '20261209-194040';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2255,7 +2255,7 @@ function renderShelf() {
   const newBook = state.canWrite ? `<button class="book book-new" data-act="book-new">+ New book</button>` : '';
   $('#shelfMode').innerHTML = `<div class="seg" role="group" aria-label="Show">
     <button type="button" data-shelfmode="books" aria-pressed="${mode === 'books'}">All books</button><button type="button" data-shelfmode="shelves" aria-pressed="${mode === 'shelves'}">Shelves</button></div>`
-    + (state.canWrite ? `<button type="button" class="btn small ghost" data-act="shelf-new">+ New shelf</button>` : '');
+    + (state.canWrite && mode === 'shelves' ? `<button type="button" class="btn small ghost" data-act="shelf-new">+ New shelf</button>` : '');
   if (mode === 'books') {
     $('#shelf').innerHTML = tile('all', 'All monsters', state.monsters.length, '', 'book-all') + sortedBooks().map(bookTile).join('') + newBook;
   } else if (sh) {
@@ -2342,7 +2342,7 @@ async function saveBookShelves(bookId) {
 function renderBookShelves() {
   const list = sortedShelves();
   $('#bookShelves').innerHTML = list.map(s => `<button type="button" class="chip" data-shelfpick="${esc(s.id)}" aria-pressed="${state.bookShelfSel.includes(s.id)}">${esc(s.name)}</button>`).join('');
-  $('#bookShelvesHint').textContent = list.length ? 'Tap every shelf this book sits on. Leave all off to keep it loose.' : 'No shelves yet. Tap + New shelf next to the All books / Shelves switch.';
+  $('#bookShelvesHint').textContent = list.length ? 'Tap every shelf this book sits on. Leave all off to keep it loose.' : 'No shelves yet. Switch to Shelves and tap + New shelf.';
 }
 function renderBookColors() {
   $('#bookColors').innerHTML = colorSwatches(state.bookColor, 'data-bcolor');
@@ -6570,7 +6570,7 @@ const PT = {
   "Not connected, so the shelf can’t be saved right now.": "Sem conexão, então a estante não pode ser salva agora.",
   "Nothing on this shelf yet. Tap Edit shelf to pick its books.": "Nada nesta estante ainda. Toque em Editar estante para escolher os livros.",
   "Tap every shelf this book sits on. Leave all off to keep it loose.": "Toque em cada estante onde este livro fica. Deixe todas desmarcadas para ele ficar solto.",
-  "No shelves yet. Tap + New shelf next to the All books / Shelves switch.": "Nenhuma estante ainda. Toque em + Nova estante ao lado do seletor Todos os livros / Estantes.",
+  "No shelves yet. Switch to Shelves and tap + New shelf.": "Nenhuma estante ainda. Mude para Estantes e toque em + Nova estante.",
   "Shelves this book is on": "Estantes deste livro", "Show": "Mostrar",
   "Stat block": "Ficha", "All monsters": "Todos os monstros", "+ New book": "+ Novo livro", "Edit book": "Editar livro", "New book": "Novo livro",
   "Title on the cover": "Título na capa", "Cover": "Capa", "Cover colour": "Cor da capa", "Two-tone": "Duas cores", "Delete book": "Excluir livro", "Book saved": "Livro salvo",
