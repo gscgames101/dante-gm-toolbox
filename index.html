@@ -292,6 +292,25 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .book-all { --book: var(--ink); color: var(--bg); --cover-rule: currentColor; }
 .book-new { background: transparent; color: var(--muted); border: 2px dashed var(--line); box-shadow: none; justify-content: center; align-items: center; text-align: center; padding: 8px; font-weight: 700; }
 .book-new::after { display: none; }
+/* Bookshelves: a wooden case showing the spines of its books in their cover colours. Wood is its own material in both themes. */
+.shelf-mode { display: flex; margin-top: 10px; }
+.shelf-mode .seg button { padding: 0 14px; font-size: .85rem; }
+.bcase { flex: none; position: relative; height: 8rem; min-width: 9.5rem; max-width: 13rem; border: 0; border-radius: 4px; padding: 30px 12px 12px; text-align: left;
+  background: linear-gradient(#24170e, #3a2515); color: var(--cover-ink); display: flex; align-items: flex-end; gap: 2px;
+  box-shadow: inset 0 0 0 4px #5e3d24, inset 0 0 16px #000a, 3px 4px 10px #0000002e; transition: transform .15s ease; }
+.bcase::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 12px; border-radius: 0 0 4px 4px;
+  background: linear-gradient(#93633a, #5e3d24); box-shadow: 0 -1px 0 #0007; }
+.bcase-name { position: absolute; top: 8px; left: 11px; right: 11px; font-family: var(--display); font-size: .98rem; line-height: 1.1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px #000a; }
+.bcase-count { position: absolute; z-index: 2; right: 8px; bottom: 0; font-family: var(--mono); font-size: .62rem; line-height: 12px; color: #f4ecd8d9; }
+.spine { flex: none; position: relative; z-index: 1; width: 13px; border-radius: 2px 2px 0 0; background: var(--sp);
+  box-shadow: inset 2px 0 0 #ffffff21, inset -2px 0 0 #00000055, 0 -1px 2px #0005; }
+.spine-more { flex: none; align-self: center; padding-left: 4px; font-family: var(--mono); font-size: .7rem; opacity: .85; }
+.bcase-empty { align-self: center; font-size: .78rem; font-style: italic; opacity: .7; }
+.bcase:hover { transform: translateY(-3px); }
+.bcase[aria-pressed="true"] { transform: translateY(-6px); outline: 2px solid var(--accent); outline-offset: 3px; }
+.book-back { font-size: 1rem; }
+.shelf-empty { flex: none; align-self: center; max-width: 15rem; margin: 0; font-size: .88rem; color: var(--muted); }
 /* "Add monsters": title, books and search stay put; only the monster list scrolls */
 .pick-top { position: sticky; top: 0; z-index: 3; background: var(--bg); border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .pick-top .sheet-head { position: static; margin-bottom: 0; border-bottom: 0; }
@@ -836,6 +855,7 @@ button.cb-pic { cursor: zoom-in; }
   <main class="panes">
     <section class="pane gutter" id="listPane" aria-label="Monsters">
       <div class="list-tools">
+        <div class="shelf-mode" id="shelfMode"></div>
         <div class="shelf" id="shelf" role="group" aria-label="Books"></div>
         <div class="book-bar" id="bookBar" hidden></div>
         <div class="search">
@@ -1417,15 +1437,33 @@ button.cb-pic { cursor: zoom-in; }
         <div class="book book-preview" id="bookPreview" aria-hidden="true"><span class="book-title"></span><span class="book-count">0</span></div>
         <div class="book-dlg-fields">
           <div class="field"><label for="bookName">Title on the cover</label><input id="bookName" maxlength="40" placeholder="Curse of the Fen"></div>
-          <div class="field"><span class="lbl">Cover</span><div class="swatches" id="bookColors" role="radiogroup" aria-label="Cover colour"></div></div>
+          <div class="field" id="bookColorsField"><span class="lbl">Cover</span><div class="swatches" id="bookColors" role="radiogroup" aria-label="Cover colour"></div></div>
         </div>
       </div>
+      <div class="field" id="bookShelvesField"><span class="lbl">Shelves</span><div class="chips wrap" id="bookShelves" role="group" aria-label="Shelves this book is on"></div><p class="hint" id="bookShelvesHint" style="margin:0"></p></div>
       <p class="err" id="bookErr" hidden></p>
       <div class="row-end">
         <button type="button" class="btn ghost danger" data-act="book-delete" id="bookDel">Delete book</button>
         <span style="flex:1"></span>
         <button type="button" class="btn" data-act="book-cancel">Cancel</button>
         <button type="submit" class="btn primary" id="bookSave">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="sheet dim" id="shelfSheet" hidden>
+  <div class="gutter">
+    <form class="confirm-box book-dlg" id="shelfForm" autocomplete="off" novalidate>
+      <h3 class="dlg-h" id="shelfDlgTitle">New shelf</h3>
+      <div class="field"><label for="shelfName">Shelf name</label><input id="shelfName" maxlength="40" placeholder="My campaign"></div>
+      <p class="hint" style="margin:0">To put a book on this shelf, open the book and tap Edit book. A book can sit on several shelves.</p>
+      <p class="err" id="shelfErr" hidden></p>
+      <div class="row-end">
+        <button type="button" class="btn ghost danger" data-act="shelf-delete" id="shelfDel">Delete shelf</button>
+        <span style="flex:1"></span>
+        <button type="button" class="btn" data-act="shelf-cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="shelfSave">Save</button>
       </div>
     </form>
   </div>
@@ -1752,7 +1790,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261208-203012';
+const APP_BUILD = '20261209-170014';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2184,18 +2222,113 @@ function setSrd(list) {
   if (!$('#pickSheet').hidden) renderPickList();
 }
 function sortedBooks() { return [...state.books].sort((a, b) => a.name.localeCompare(b.name)); }
+/* Bookshelves (shelves/<id>: {name, bookIds, createdAt}) group books. A book can be on several shelves, or none.
+   The shelf keeps the list, so the shared SRD book can be shelved too. */
+state.shelves = []; state.shelfMode = 'books'; state.shelf = ''; state.shelfEditing = null; state.bookShelfSel = [];
+const cleanShelf = s => ({ id: s.id, name: str(s.name).slice(0, 40) || 'Shelf', bookIds: Array.isArray(s.bookIds) ? [...new Set(s.bookIds.filter(x => typeof x === 'string' && x))] : [], createdAt: s.createdAt || 0 });
+const sortedShelves = () => [...state.shelves].sort((a, b) => a.name.localeCompare(b.name));
+const shelfBooks = s => sortedBooks().filter(b => s.bookIds.includes(b.id));
+function openShelf() { return state.shelfMode === 'shelves' && state.shelf ? state.shelves.find(s => s.id === state.shelf) || null : null; }
+function spineBg(k) {
+  k = colorKey(k); const main = BOOK_COLORS[k], band = BOOK_BANDS[k];
+  return band ? `linear-gradient(${band} 0 8px, ${main} 8px calc(100% - 8px), ${band} calc(100% - 8px))` : main;
+}
+function caseTile(s) {
+  const books = shelfBooks(s), max = 9;
+  const h = id => 58 + [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 28;  // each book keeps its own height
+  const spines = books.slice(0, max).map(b => `<span class="spine" style="--sp:${spineBg(b.color)};height:${h(b.id)}px" title="${esc(b.name)}"></span>`).join('')
+    + (books.length > max ? `<span class="spine-more">+${books.length - max}</span>` : '');
+  return `<button class="bcase" data-shelf="${esc(s.id)}" aria-pressed="false" aria-label="${esc(s.name)}, ${books.length} book${books.length === 1 ? '' : 's'}">
+    <span class="bcase-name" title="${esc(s.name)}">${esc(s.name)}</span>${spines || '<span class="bcase-empty">Empty</span>'}<span class="bcase-count">${books.length} book${books.length === 1 ? '' : 's'}</span></button>`;
+}
 function renderShelf() {
   if (state.book !== 'all' && !state.books.some(b => b.id === state.book)) state.book = 'all';
+  if (state.shelf && !state.shelves.some(s => s.id === state.shelf)) state.shelf = '';
+  const mode = state.shelfMode === 'shelves' ? 'shelves' : 'books', sh = openShelf();
+  const count = id => state.monsters.filter(m => inBook(m, id)).length;
   const tile = (id, name, count, style, cls) =>
     `<button class="book${cls ? ' ' + cls : ''}" data-book="${esc(id)}" aria-pressed="${state.book === id}"${style ? ` style="${style}"` : ''} aria-label="${esc(name)}, ${count} monster${count === 1 ? '' : 's'}">
       <span class="book-title">${esc(name)}</span><span class="book-count">${count}</span></button>`;
-  $('#shelf').innerHTML = tile('all', 'All monsters', state.monsters.length, '', 'book-all')
-    + sortedBooks().map(b => tile(b.id, b.name, state.monsters.filter(m => inBook(m, b.id)).length, coverStyle(b.color))).join('')
-    + (state.canWrite ? `<button class="book book-new" data-act="book-new">+ New book</button>` : '');
+  const bookTile = b => tile(b.id, b.name, count(b.id), coverStyle(b.color));
+  const newBook = state.canWrite ? `<button class="book book-new" data-act="book-new">+ New book</button>` : '';
+  $('#shelfMode').innerHTML = `<div class="seg" role="group" aria-label="Show">
+    <button type="button" data-shelfmode="books" aria-pressed="${mode === 'books'}">All books</button><button type="button" data-shelfmode="shelves" aria-pressed="${mode === 'shelves'}">Shelves</button></div>`;
+  if (mode === 'books') {
+    $('#shelf').innerHTML = tile('all', 'All monsters', state.monsters.length, '', 'book-all') + sortedBooks().map(bookTile).join('') + newBook;
+  } else if (sh) {
+    const books = shelfBooks(sh);
+    $('#shelf').innerHTML = `<button class="book book-new book-back" data-act="shelf-back">‹ Shelves</button>` + books.map(bookTile).join('')
+      + (books.length ? '' : `<p class="shelf-empty">Nothing on this shelf yet. Open a book, tap Edit book and tick this shelf.</p>`) + newBook;
+  } else {
+    const shelved = new Set(state.shelves.flatMap(s => s.bookIds));
+    $('#shelf').innerHTML = sortedShelves().map(caseTile).join('') + sortedBooks().filter(b => !shelved.has(b.id)).map(bookTile).join('')
+      + (state.canWrite ? `<button class="book book-new" data-act="shelf-new">+ New shelf</button>` + newBook : '');
+  }
   const bar = $('#bookBar'), cur = state.books.find(b => b.id === state.book);
-  bar.hidden = !cur;
-  bar.innerHTML = cur ? `<b>${esc(cur.name)}</b><span>${state.monsters.filter(m => inBook(m, cur.id)).length} monsters</span><span class="spacer"></span>
-    ${state.canWrite ? `<button class="btn small ghost" data-act="book-edit">Edit book</button>` : ''}` : '';
+  bar.hidden = !cur && !sh;
+  if (cur) bar.innerHTML = `<b>${esc(cur.name)}</b><span>${count(cur.id)} monsters</span><span class="spacer"></span>
+    ${state.canWrite ? `<button class="btn small ghost" data-act="book-edit">Edit book</button>` : ''}`;
+  else if (sh) {
+    const ids = new Set(sh.bookIds), n = state.monsters.filter(m => state.books.some(b => ids.has(b.id) && inBook(m, b.id))).length;
+    bar.innerHTML = `<b>${esc(sh.name)}</b><span>${n} monsters</span><span class="spacer"></span>
+      ${state.canWrite ? `<button class="btn small ghost" data-act="shelf-edit">Edit shelf</button>` : ''}`;
+  } else bar.innerHTML = '';
+}
+function setShelfView(mode, shelf) {
+  state.shelfMode = mode; state.shelf = shelf || ''; state.book = 'all';
+  ls.set('pb-shelfmode', mode); ls.set('pb-shelf', state.shelf); ls.set('pb-book', 'all');
+  renderList(); $('#listScroll').scrollTop = 0;
+}
+function openShelfDlg(shelf) {
+  state.shelfEditing = shelf ? shelf.id : null;
+  $('#shelfDlgTitle').textContent = shelf ? 'Edit shelf' : 'New shelf';
+  $('#shelfName').value = shelf ? shelf.name : '';
+  $('#shelfDel').hidden = !shelf; $('#shelfErr').hidden = true;
+  $('#shelfSheet').hidden = false; $('#shelfName').focus();
+}
+async function saveShelf(e) {
+  e.preventDefault();
+  const name = str($('#shelfName').value).slice(0, 40);
+  if (!name) { showErr('#shelfErr', 'Give the shelf a name.'); $('#shelfName').focus(); return; }
+  if (!state.db) { showErr('#shelfErr', 'Not connected, so the shelf can’t be saved right now.'); return; }
+  const old = state.shelves.find(s => s.id === state.shelfEditing);
+  const ref = old ? state.db.collection('shelves').doc(old.id) : state.db.collection('shelves').doc();
+  $('#shelfSave').disabled = true;
+  try {
+    if (old) await ref.update({ name });
+    else await ref.set({ name, bookIds: [], createdAt: Date.now() });
+    if (!old && !state.shelves.some(s => s.id === ref.id)) state.shelves.push({ id: ref.id, name, bookIds: [], createdAt: Date.now() });
+    if (old) old.name = name;
+    $('#shelfSheet').hidden = true;
+    toast(old ? 'Shelf saved' : `Created “${name}”`);
+    setShelfView('shelves', ref.id);
+  } catch (err) { showErr('#shelfErr', saveErrorText(err)); }
+  finally { $('#shelfSave').disabled = false; }
+}
+async function deleteShelf(id) {
+  const s = state.shelves.find(x => x.id === id); if (!s || !state.db) return;
+  try {
+    await state.db.collection('shelves').doc(id).delete();
+    state.shelves = state.shelves.filter(x => x.id !== id);
+    setShelfView('shelves', '');
+    toast(`Deleted “${s.name}”`);
+  } catch (err) { toast(saveErrorText(err)); }
+}
+// Put a book on the ticked shelves and take it off the others (one write per shelf that changed).
+async function saveBookShelves(bookId) {
+  const want = new Set(state.bookShelfSel);
+  for (const s of state.shelves) {
+    const has = s.bookIds.includes(bookId);
+    if (has === want.has(s.id)) continue;
+    const bookIds = has ? s.bookIds.filter(x => x !== bookId) : [...s.bookIds, bookId];
+    await state.db.collection('shelves').doc(s.id).update({ bookIds });
+    s.bookIds = bookIds;
+  }
+}
+function renderBookShelves() {
+  const list = sortedShelves();
+  $('#bookShelves').innerHTML = list.map(s => `<button type="button" class="chip" data-shelfpick="${esc(s.id)}" aria-pressed="${state.bookShelfSel.includes(s.id)}">${esc(s.name)}</button>`).join('');
+  $('#bookShelvesHint').textContent = list.length ? 'Tap every shelf this book sits on. Leave all off to keep it loose.' : 'No shelves yet. Switch to Shelves on the Bestiary and tap + New shelf.';
 }
 function renderBookColors() {
   $('#bookColors').innerHTML = colorSwatches(state.bookColor, 'data-bcolor');
@@ -2214,8 +2347,14 @@ function openBookDlg(book) {
   state.bookColor = book && BOOK_COLORS[book.color] ? book.color : Object.keys(BOOK_COLORS)[state.books.length % 8];
   $('#bookDlgTitle').textContent = book ? 'Edit book' : 'New book';
   $('#bookName').value = book ? book.name : '';
-  $('#bookDel').hidden = !book;
+  // The shared SRD book: only its shelves can change.
+  const virt = !!(book && book.virtual);
+  $('#bookName').disabled = virt; $('#bookColorsField').hidden = virt;
+  $('#bookDel').hidden = !book || virt;
   $('#bookErr').hidden = true;
+  const sh = openShelf();
+  state.bookShelfSel = book ? state.shelves.filter(s => s.bookIds.includes(book.id)).map(s => s.id) : sh ? [sh.id] : [];
+  renderBookShelves();
   renderBookColors();
   $('#bookSheet').hidden = false;
   $('#bookName').focus();
@@ -2229,7 +2368,13 @@ async function saveBook(e) {
   const ref = old ? state.db.collection('books').doc(old.id) : state.db.collection('books').doc();
   $('#bookSave').disabled = true;
   try {
+    if (old && old.virtual) {
+      await saveBookShelves(old.id);
+      $('#bookSheet').hidden = true; toast('Shelves saved'); renderShelf(); renderList();
+      return;
+    }
     await ref.set({ name, color: state.bookColor, createdAt: old ? old.createdAt || Date.now() : Date.now() });
+    await saveBookShelves(ref.id);
     $('#bookSheet').hidden = true;
     if (!old && state.quickFor) {
       // made from the quick popup: file the monster in it and go back to the popup
@@ -2253,6 +2398,10 @@ async function deleteBook(id) {
   try {
     await state.db.collection('books').doc(id).delete();
     if (state.book === id) state.book = 'all';
+    for (const s of state.shelves.filter(x => x.bookIds.includes(id))) {  // take it off its shelves too
+      s.bookIds = s.bookIds.filter(x => x !== id);
+      await state.db.collection('shelves').doc(s.id).update({ bookIds: s.bookIds });
+    }
     // take the book off its monsters (the monsters themselves stay)
     for (const m of state.monsters.filter(x => inBook(x, id))) {
       await state.db.collection('monsters').doc(m.id).update({ bookIds: m.bookIds.filter(x => x !== id) });
@@ -2302,8 +2451,10 @@ function renderEdBooks(selected) {
 
 function filtered() {
   const q = state.q.toLowerCase().trim();
+  const sh = state.book === 'all' ? openShelf() : null, shIds = sh ? sh.bookIds.filter(id => state.books.some(b => b.id === id)) : null;
   let arr = state.monsters.filter(m => {
     if (state.book !== 'all' && !inBook(m, state.book)) return false;
+    if (shIds && !shIds.some(id => inBook(m, id))) return false;
     if (state.type !== 'all' && (m.type || '').toLowerCase() !== state.type) return false;
     if (!q) return true;
     return [m.name, m.type, m.subtype, m.alignment, (m.tags || []).join(' '), 'cr ' + m.cr].join(' ').toLowerCase().includes(q);
@@ -3422,7 +3573,7 @@ async function exportForSite() {
       siteMsg('#siteExportMsg', `Packing pictures… ${++i} of ${ids.size}`);
       try { assets[id] = await picData(id); } catch { missing++; }
     }
-    const data = { format: 'dante-gm-toolbox', version: 1, at: Date.now(), monsters: state.monsters.filter(m => !m.srd), books: state.books.filter(b => !b.virtual), groups: state.groups, mapFolders: state.mapFolders, maps: state.maps, tokens: state.tokens, heroes: state.heroes, assets };
+    const data = { format: 'dante-gm-toolbox', version: 1, at: Date.now(), monsters: state.monsters.filter(m => !m.srd), books: state.books.filter(b => !b.virtual), shelves: state.shelves, groups: state.groups, mapFolders: state.mapFolders, maps: state.maps, tokens: state.tokens, heroes: state.heroes, assets };
     const json = JSON.stringify(data);
     const name = `dante-gm-toolbox-${new Date().toISOString().slice(0, 10)}.json`;
     const note = `${state.monsters.length} monsters, ${state.books.length} books, ${state.groups.length} groups, ${state.maps.length} maps, ${state.tokens.length} tokens, ${state.heroes.length} heroes, ${Object.keys(assets).length} pictures${missing ? ` (${missing} couldn’t be read)` : ''}.`;
@@ -3470,10 +3621,11 @@ async function importFile(file) {
   const mapFolders = (data.mapFolders || []).filter(f => f && f.id && f.name), maps = (data.maps || []).filter(m => m && m.id && isAssetId(m.image));
   const tokens = (data.tokens || []).filter(t => t && t.id && t.name);
   const heroes = (data.heroes || []).filter(h => h && h.id && h.name);
+  const shelves = (data.shelves || []).filter(x => x && x.id && x.name).map(cleanShelf);
   const assets = Object.entries(data.assets || {}).filter(([id, d]) => isAssetId(id) && typeof d === 'string' && d.startsWith('data:image/'));
   const what = `${monsters.length} monsters, ${books.length} books, ${groups.length} groups, ${maps.length} maps and ${assets.length} pictures`;
-  if (SITE) showConfirm(`Replace the website’s bestiary with this file? ${what}. Your current fight stays.`, 'Replace', () => replaceFromFile(monsters, books, groups, assets, mapFolders, maps, tokens, heroes));
-  else showConfirm(`Import this file? ${what}. Ones you already have are updated; nothing is deleted.`, 'Import', () => mergeFromFile(monsters, books, groups, assets, mapFolders, maps, tokens, heroes));
+  if (SITE) showConfirm(`Replace the website’s bestiary with this file? ${what}. Your current fight stays.`, 'Replace', () => replaceFromFile(monsters, books, groups, assets, mapFolders, maps, tokens, heroes, shelves));
+  else showConfirm(`Import this file? ${what}. Ones you already have are updated; nothing is deleted.`, 'Import', () => mergeFromFile(monsters, books, groups, assets, mapFolders, maps, tokens, heroes, shelves));
 }
 /* ---------- 5etools files ----------
    5etools stores monsters as structured data with its own {@tag ...} markup in the text. This turns each one
@@ -3702,7 +3854,7 @@ async function addMonsterList(list) {
 }
 /* claude.ai app: add and update from the file, never delete. Pictures the app already has are reused;
    the rest are uploaded and the monsters point at the new copies. */
-async function mergeFromFile(monsters, books, groups, assets, mapFolders = [], maps = [], tokens = [], heroes = []) {
+async function mergeFromFile(monsters, books, groups, assets, mapFolders = [], maps = [], tokens = [], heroes = [], shelves = []) {
   const db = state.db, input = $('#siteImportFile'); input.disabled = true;
   try {
     const map = {}; let i = 0;
@@ -3720,6 +3872,7 @@ async function mergeFromFile(monsters, books, groups, assets, mapFolders = [], m
       ...groups.map(({ id, ...g }) => () => db.collection('groups').doc(id).set({ name: g.name, color: g.color || 'navy', createdAt: g.createdAt || Date.now(),
         players: cleanPlayers((g.players || []).map(p => ({ ...p, image: fix(p.image), thumb: fix(p.thumb) }))) })),
       ...monsters.map(({ id, ...m }) => () => db.collection('monsters').doc(id).set(normalize({ ...m, image: fix(m.image), thumb: fix(m.thumb) }))),
+      ...shelves.map(({ id, ...x }) => () => db.collection('shelves').doc(id).set({ name: x.name, bookIds: x.bookIds, createdAt: x.createdAt || Date.now() })),
       ...mapFolders.map(({ id, ...f }) => () => db.collection('mapFolders').doc(id).set({ name: f.name, color: f.color, createdAt: f.createdAt || Date.now() })),
       ...maps.filter(m => fix(m.image)).map(({ id, ...m }) => () => db.collection('maps').doc(id).set({
         name: str(m.name) || 'Map', folderId: m.folderId || null, image: fix(m.image), thumb: fix(m.thumb) || '',
@@ -3737,7 +3890,7 @@ async function mergeFromFile(monsters, books, groups, assets, mapFolders = [], m
   } finally { input.disabled = false; }
 }
 /* Website: make it match the file exactly (it's a copy of the claude.ai app). */
-function replaceFromFile(monsters, books, groups, assets, mapFolders = [], maps = [], tokens = [], heroes = []) {
+function replaceFromFile(monsters, books, groups, assets, mapFolders = [], maps = [], tokens = [], heroes = [], shelves = []) {
   return (async () => {
     const db = state.db, input = $('#siteImportFile'); input.disabled = true;
     try {
@@ -3760,6 +3913,7 @@ function replaceFromFile(monsters, books, groups, assets, mapFolders = [], maps 
       mirror('books', books, state.books.filter(b => !b.virtual), ({ id, ...b }) => b);
       mirror('groups', groups, state.groups, ({ id, ...g }) => ({ name: g.name, color: g.color || 'navy', players: cleanPlayers(g.players), createdAt: g.createdAt || Date.now() }));
       mirror('monsters', monsters, state.monsters.filter(m => !m.srd), ({ id, ...m }) => JSON.parse(JSON.stringify(m)));
+      mirror('shelves', shelves, state.shelves, ({ id, ...x }) => ({ name: x.name, bookIds: x.bookIds, createdAt: x.createdAt || Date.now() }));
       mirror('mapFolders', mapFolders, state.mapFolders, ({ id, ...f }) => ({ name: f.name, color: f.color, createdAt: f.createdAt || Date.now() }));
       mirror('maps', maps, state.maps, ({ id, ...m }) => ({ name: str(m.name) || 'Map', folderId: m.folderId || null, image: m.image, thumb: m.thumb || '',
         w: num(m.w, 1000), h: num(m.h, 1000), marks: cleanMarks(m.marks), fog: cleanFog(m.fog), tokens: cleanToks(m.tokens), createdAt: m.createdAt || Date.now() }));
@@ -4585,6 +4739,9 @@ document.addEventListener('click', async ev => {
   if (t.dataset.zoom) { $('#lightImg').src = imgSrc(t.dataset.zoom); $('#lightbox').hidden = false; return; }
   // books
   if (t.dataset.book) { state.book = t.dataset.book; ls.set('pb-book', state.book); renderList(); $('#listScroll').scrollTop = 0; return; }
+  if (t.dataset.shelfmode) { setShelfView(t.dataset.shelfmode, ''); return; }
+  if (t.dataset.shelf) { setShelfView('shelves', t.dataset.shelf); return; }
+  if (t.dataset.shelfpick) { const id = t.dataset.shelfpick; state.bookShelfSel = state.bookShelfSel.includes(id) ? state.bookShelfSel.filter(x => x !== id) : [...state.bookShelfSel, id]; renderBookShelves(); return; }
   if (t.dataset.bk) { t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true')); return; }
   if (t.dataset.ppaste) { pastePlayerPic(t.dataset.ppaste, t); return; }
   // maps
@@ -4751,7 +4908,17 @@ document.addEventListener('click', async ev => {
     case 'pv-preview': $('#pvSheet').hidden = true; state.previewPlayer = true; setRole('player'); renderPlayerView(publicEnc()); setPvMap(publicMap()); break;
     case 'pv-exit': state.previewPlayer = false; $('#playerView').classList.remove('map-mode'); setRole('dm'); setTab('init'); break;
     case 'book-new': openBookDlg(null); break;
-    case 'book-edit': { const b = state.books.find(x => x.id === state.book); if (b && b.virtual) { toast('The SRD book is shared by every GM and can’t be edited.'); break; } if (b) openBookDlg(b); break; }
+    case 'book-edit': { const b = state.books.find(x => x.id === state.book); if (b && b.virtual && !state.shelves.length) { toast('The SRD book is shared by every GM and can’t be edited.'); break; } if (b) openBookDlg(b); break; }
+    case 'shelf-new': openShelfDlg(null); break;
+    case 'shelf-edit': { const s = openShelf(); if (s) openShelfDlg(s); break; }
+    case 'shelf-back': setShelfView('shelves', ''); break;
+    case 'shelf-cancel': $('#shelfSheet').hidden = true; break;
+    case 'shelf-delete': {
+      const s = state.shelves.find(x => x.id === state.shelfEditing); if (!s) break;
+      $('#shelfSheet').hidden = true;
+      showConfirm(`Delete the shelf “${s.name}”? Its books and monsters stay.`, 'Delete shelf', () => deleteShelf(s.id));
+      break;
+    }
     case 'book-cancel': $('#bookSheet').hidden = true; if (state.quickFor) $('#qbSheet').hidden = false; break;
     case 'qb-close': closeQuickBooks(); break;
     case 'qb-newbook': $('#qbSheet').hidden = true; openBookDlg(null); break;
@@ -4860,6 +5027,7 @@ document.addEventListener('keydown', e => {
   else if (!$('#leave').hidden) $('#leave').hidden = true;
   else if (!$('#confirm').hidden) $('#confirm').hidden = true;
   else if (!$('#bookSheet').hidden) { $('#bookSheet').hidden = true; if (state.quickFor) $('#qbSheet').hidden = false; }
+  else if (!$('#shelfSheet').hidden) $('#shelfSheet').hidden = true;
   else if (!$('#qbSheet').hidden) closeQuickBooks();
   else if (!$('#pvSheet').hidden) $('#pvSheet').hidden = true;
   else if (state.previewPlayer) { state.previewPlayer = false; setRole('dm'); setTab('init'); }
@@ -4933,6 +5101,7 @@ $('#grpInit').addEventListener('keydown', e => {
   if (i < inputs.length - 1) { e.preventDefault(); inputs[i + 1].focus(); }
 });
 $('#bookForm').addEventListener('submit', saveBook);
+$('#shelfForm').addEventListener('submit', saveShelf);
 $('#bookName').addEventListener('input', updateBookPreview);
 $('#pcForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -6379,6 +6548,15 @@ const PT = {
   // bestiary
   "Monsters": "Monstros", "Books": "Livros", "Search name, type, tag…": "Buscar nome, tipo, tag…", "Search monsters": "Buscar monstros", "Sort": "Ordenar",
   "A–Z": "A–Z", "CR ↑": "ND ↑", "CR ↓": "ND ↓", "Newest": "Mais novos", "+ New": "+ Novo", "Filter by type": "Filtrar por tipo", "Import PDF": "Importar PDF",
+  "All books": "Todos os livros", "Shelves": "Estantes", "+ New shelf": "+ Nova estante", "‹ Shelves": "‹ Estantes", "Edit shelf": "Editar estante",
+  "New shelf": "Nova estante", "Shelf name": "Nome da estante", "My campaign": "Minha campanha", "Delete shelf": "Excluir estante",
+  "To put a book on this shelf, open the book and tap Edit book. A book can sit on several shelves.": "Para pôr um livro nesta estante, abra o livro e toque em Editar livro. Um livro pode ficar em várias estantes.",
+  "Shelf saved": "Estante salva", "Shelves saved": "Estantes salvas", "Give the shelf a name.": "Dê um nome à estante.", "Empty": "Vazia",
+  "Not connected, so the shelf can’t be saved right now.": "Sem conexão, então a estante não pode ser salva agora.",
+  "Nothing on this shelf yet. Open a book, tap Edit book and tick this shelf.": "Nada nesta estante ainda. Abra um livro, toque em Editar livro e marque esta estante.",
+  "Tap every shelf this book sits on. Leave all off to keep it loose.": "Toque em cada estante onde este livro fica. Deixe todas desmarcadas para ele ficar solto.",
+  "No shelves yet. Switch to Shelves on the Bestiary and tap + New shelf.": "Nenhuma estante ainda. Mude para Estantes no Bestiário e toque em + Nova estante.",
+  "Shelves this book is on": "Estantes deste livro", "Show": "Mostrar",
   "Stat block": "Ficha", "All monsters": "Todos os monstros", "+ New book": "+ Novo livro", "Edit book": "Editar livro", "New book": "Novo livro",
   "Title on the cover": "Título na capa", "Cover": "Capa", "Cover colour": "Cor da capa", "Two-tone": "Duas cores", "Delete book": "Excluir livro", "Book saved": "Livro salvo",
   "Give the book a title.": "Dê um título ao livro.", "Not connected, so the book can’t be saved right now.": "Desconectado, então o livro não pode ser salvo agora.",
@@ -6583,6 +6761,8 @@ const PT_RX = [
     m => m.replace(/darkvision|blindsight|tremorsense|truesight|passive Perception/g, w => PT_SENSE[w]).replace(/ ft\./g, ' pés')],
   [/^CR (.+)$/, 'ND $1'], [/^AC (.+)$/, 'CA $1'], [/^HP (.+)$/, 'PV $1'], [/^page (\d+)$/, 'página $1'],
   [/^(\d+) of (\d+) ticked$/, '$1 de $2 marcados'], [/^Save (\d+) monsters?$/, (m, n) => `Salvar ${n} monstro${n == 1 ? '' : 's'}`],
+  [/^(\d+) books?$/, (m, n) => `${n} livro${n == 1 ? '' : 's'}`],
+  [/^Delete the shelf “(.+)”\? Its books and monsters stay\.$/, 'Excluir a estante “$1”? Os livros e monstros dela continuam.'],
   [/^Deleted “(.+)”$/, '“$1” excluído'], [/^Created “(.+)”$/, '“$1” criado'],
   [/^Showing “(.+)” to your players$/, 'Mostrando “$1” aos jogadores'], [/^Made the token “(.+)”$/, 'Token “$1” criado'],
   [/^Sending (\d+) rolls? to players…$/, 'Enviando $1 rolagem(ns) aos jogadores…'], [/^Saved (\d+) monsters?\.$/, '$1 monstro(s) salvo(s).'],
@@ -6721,6 +6901,11 @@ async function connect() {
     addSrdBook();
     renderList(); renderDetail();
   }, () => {});
+  db.collection('shelves').onSnapshot(snap => {
+    state.shelves = snap.docs.map(d => cleanShelf({ ...d.data(), id: d.id }));
+    ls.set('pb-shelves', state.shelves);
+    renderList();
+  }, () => {});
   db.collection('mapFolders').onSnapshot(snap => {
     state.mapFolders = snap.docs.map(d => ({ ...d.data(), id: d.id })).filter(f => f.name);
     if ($('#app').dataset.tab === 'maps') renderMaps();
@@ -6774,6 +6959,9 @@ if (!playerLink && (ls.get('pb-role', '') === 'dm' || (ls.get('pb-cache', []) ||
 state.books = (ls.get('pb-books', []) || []).filter(b => b && b.id && b.name);
 state.groups = (ls.get('pb-groups', []) || []).filter(g => g && g.id).map(g => ({ ...g, players: cleanPlayers(g.players) }));
 state.book = ls.get('pb-book', 'all') || 'all';
+state.shelves = (ls.get('pb-shelves', []) || []).filter(s => s && s.id).map(cleanShelf);
+state.shelfMode = ls.get('pb-shelfmode', 'books') === 'shelves' ? 'shelves' : 'books';
+state.shelf = ls.get('pb-shelf', '') || '';
 renderList(); renderDetail(); renderTray();
 state.shownMap = ls.get('pb-shown-map', null);
 setTab(['init', 'maps', 'tokens', 'heroes'].includes(ls.get('pb-tab', 'bestiary')) ? ls.get('pb-tab', 'bestiary') : 'bestiary');

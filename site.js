@@ -46,7 +46,7 @@
   const isAdmin = () => adminCheck || (adminCheck = isGM().then(ok => ok ? fs.collection('invites').limit(1).get().then(() => true, () => false) : false));
 
   /* The app's database, scoped to this GM. */
-  const GM_COLS = new Set(['monsters', 'books', 'groups', 'heroes', 'encounters', 'maps', 'mapFolders', 'tokens', 'settings']);
+  const GM_COLS = new Set(['monsters', 'books', 'shelves', 'groups', 'heroes', 'encounters', 'maps', 'mapFolders', 'tokens', 'settings']);
   let tableCode = null;  // the player link of the group at the table: their screens get public/current and public/map
   const mapPath = p => {
     const segs = String(p).split('/'), uid = auth.currentUser && auth.currentUser.uid;
