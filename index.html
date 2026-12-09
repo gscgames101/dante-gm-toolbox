@@ -989,11 +989,6 @@ button.cb-pic { cursor: zoom-in; }
           <button type="button" class="btn small ghost" data-act="map-fit">Fit</button>
           <button type="button" class="btn small" data-act="map-sync" id="mapSyncBtn" aria-pressed="false" title="Players' map follows your zoom and position while it's on their screen">Sync view: off</button>
           <button type="button" class="btn small" data-act="map-add-token" title="Put a token on the map (drag it with the Move tool)">+ Token</button>
-          <div class="tok-bar" id="tokBar" hidden>
-            <span class="tok-bar-nm" id="tokBarName"></span>
-            <label class="tok-size"><span id="tokSizeLbl">Size</span> <input type="range" id="tokSize" min="1" max="40" step="0.5" aria-label="Token size"> <span id="tokSizeVal"></span></label>
-            <button type="button" class="btn small ghost danger" data-act="tok-remove">Remove from map</button>
-          </div>
           <div class="fog-row" id="fogRow">
             <button type="button" class="btn small" data-act="fog-toggle" id="fogToggle" aria-pressed="false" title="Hide the map from players and reveal it room by room">Fog: off</button>
             <span class="fog-tools" id="fogTools" hidden>
@@ -1008,6 +1003,11 @@ button.cb-pic { cursor: zoom-in; }
               <button type="button" class="btn small ghost" data-act="fog-reveal-all">Reveal all</button>
               <button type="button" class="btn small ghost" data-act="fog-hide-all">Hide all</button>
             </span>
+            <div class="tok-bar" id="tokBar" hidden>
+              <span class="tok-bar-nm" id="tokBarName"></span>
+              <label class="tok-size"><span id="tokSizeLbl">Size</span> <input type="range" id="tokSize" min="1" max="40" step="0.5" aria-label="Token size"> <span id="tokSizeVal"></span></label>
+              <button type="button" class="btn small ghost danger" data-act="tok-remove">Remove from map</button>
+            </div>
           </div>
           <div class="grid-row" id="gridRow">
             <button type="button" class="btn small" data-act="grid-toggle" id="gridToggle" aria-pressed="false" title="Show or hide the grid lines. For a map with its own grid drawn on it, line the grid up and keep it hidden: tokens still snap.">Grid: off</button>
@@ -1834,7 +1834,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-224419';
+const APP_BUILD = '20261209-225358';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
