@@ -1019,7 +1019,7 @@ button.cb-pic { cursor: zoom-in; }
               <span class="seg" role="group" aria-label="Area shape">
                 <button type="button" data-ashape="line" title="Line: starts at a corner and runs straight (Lightning Bolt)">Line</button>
                 <button type="button" data-ashape="cone" title="Cone: as wide at the end as it is long (Burning Hands)">Cone</button>
-                <button type="button" data-ashape="cube" title="Cube: the starting point is on one face (Thunderwave)">Cube</button>
+                <button type="button" data-ashape="cube" title="Cube: drag from one corner to the opposite corner (Thunderwave)">Cube</button>
                 <button type="button" data-ashape="sphere" title="Sphere or cylinder: a circle around a corner (Fireball, Moonbeam)">Sphere / cylinder</button>
                 <button type="button" data-ashape="emanation" title="Emanation: spreads out from a creature in every direction (Spirit Guardians). Press on a token.">Emanation</button>
               </span>
@@ -1860,7 +1860,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-232229';
+const APP_BUILD = '20261209-235451';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4872,7 +4872,7 @@ document.addEventListener('click', async ev => {
     const m = curMap(), a = state.area;
     // keep the current area where it is, in the new shape (an emanation needs a token, so it starts over)
     if (a && m && m.grid && (t.dataset.ashape === 'emanation') === (a.shape === 'emanation')) state.area = { ...a, shape: t.dataset.ashape, size: state.areaSizes[t.dataset.ashape],
-      u: t.dataset.ashape === 'cube' ? (Math.abs(a.u.x) >= Math.abs(a.u.y) ? { x: Math.sign(a.u.x) || 1, y: 0 } : { x: 0, y: Math.sign(a.u.y) || 1 }) : a.u };
+      ...(t.dataset.ashape === 'cube' && a.shape !== 'cube' ? { o: gridCorner(m.grid, a.o), sx: Math.sign(a.u.x) || 1, sy: Math.sign(a.u.y) || 1 } : {}) };
     else state.area = null;
     drawDmMarks(); renderAreaBar(); return;
   }
@@ -5371,7 +5371,7 @@ function areaGeom(m, a) {
   const g = m.grid, P = g.s / g.ft, L = a.size * P, u = a.u, n = { x: -u.y, y: u.x }, o = a.o;
   // Square to the grid, a cube or line an odd number of squares wide would straddle half squares: shift it half a square
   // (to the side the drag leaned), so it covers whole squares like the DMG's templates.
-  const axis = Math.abs(u.x) > 0.999 || Math.abs(u.y) > 0.999, across = a.shape === 'cube' ? a.size / g.ft : a.shape === 'line' ? a.width / g.ft : 0;
+  const axis = Math.abs(u.x) > 0.999 || Math.abs(u.y) > 0.999, across = a.shape === 'line' ? a.width / g.ft : 0;
   let sh = 0;
   if (axis && Number.isInteger(across) && across > 0) {
     const pc = ((o.x - g.x) * n.x + (o.y - g.y) * n.y) / g.s, e = pc - across / 2, fr = e - Math.floor(e);
@@ -5381,7 +5381,10 @@ function areaGeom(m, a) {
   if (a.shape === 'sphere') return { k: 'circle', c: o, r: L };
   if (a.shape === 'cone') return { k: 'poly', p: [o, at(L, L / 2), at(L, -L / 2)], end: at(L, 0) };
   if (a.shape === 'line') { const w = a.width * P / 2; return { k: 'poly', p: [at(0, w), at(L, w), at(L, -w), at(0, -w)], end: at(L, 0) }; }
-  if (a.shape === 'cube') return { k: 'poly', p: [at(0, L / 2), at(L, L / 2), at(L, -L / 2), at(0, -L / 2)], end: at(L, 0) };
+  if (a.shape === 'cube') {  // dragged from one corner to the opposite one, square to the grid
+    const sx = a.sx || 1, sy = a.sy || 1, f = { x: o.x + sx * L, y: o.y + sy * L };
+    return { k: 'poly', p: [o, { x: f.x, y: o.y }, f, { x: o.x, y: f.y }], end: { x: Math.max(o.x, f.x), y: Math.min(o.y, f.y) } };
+  }
   const t = (m.tokens || []).find(x => x.id === a.tok); if (!t) return null;
   return { k: 'eman', f: tokFoot(g, t), r: L };
 }
@@ -5454,7 +5457,7 @@ function areaSvg(m) {
 // Start / reshape an area from a pointer: origin at a grid corner (emanation: the token pressed), size from the drag.
 function areaFrom(m, p0, p1, tokId) {
   const g = m.grid, P = g.s / g.ft, shape = state.areaShape;
-  const a = { shape, o: shape === 'sphere' ? gridCorner(g, p0) : gridEdgePoint(g, p0), u: { x: 1, y: 0 }, size: state.areaSizes[shape], width: state.areaWidth, tok: tokId || null };
+  const a = { shape, o: shape === 'sphere' || shape === 'cube' ? gridCorner(g, p0) : gridEdgePoint(g, p0), u: { x: 1, y: 0 }, sx: 1, sy: 1, size: state.areaSizes[shape], width: state.areaWidth, tok: tokId || null };
   if (shape === 'emanation') {
     const t = (m.tokens || []).find(x => x.id === tokId); if (!t) return null;
     a.o = { x: t.x, y: t.y };
@@ -5469,8 +5472,11 @@ function areaFrom(m, p0, p1, tokId) {
         const ang = Math.atan2(dy, dx), q = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
         if (Math.abs(ang - q) < Math.PI / 30) a.u = { x: Math.round(Math.cos(q) * 1e6) / 1e6, y: Math.round(Math.sin(q) * 1e6) / 1e6 };
       }
-      if (shape === 'cube') a.u = Math.abs(dx) >= Math.abs(dy) ? { x: Math.sign(dx) || 1, y: 0 } : { x: 0, y: Math.sign(dy) || 1 };  // cubes stay square to the grid
       a.size = Math.max(5, Math.round(d / P / 5) * 5);
+      if (shape === 'cube') {  // the corner it's dragged towards; the side is the longer of the two drag distances
+        a.sx = Math.sign(dx) || 1; a.sy = Math.sign(dy) || 1;
+        a.size = Math.max(5, Math.round(Math.max(Math.abs(dx), Math.abs(dy)) / P / 5) * 5);
+      }
       a.side = (a.u.x * dy - a.u.y * dx) < 0 ? -1 : 1;  // which side of the direction the pointer leans
     }
   }
@@ -7149,7 +7155,7 @@ const PT = {
   "Spell areas: line, cone, cube, sphere or emanation. Shows which squares and tokens are caught (needs a grid)": "Áreas de magia: linha, cone, cubo, esfera ou emanação. Mostra quais quadrados e tokens são atingidos (precisa de grade)",
   "Line: starts at a corner and runs straight (Lightning Bolt)": "Linha: começa num canto e segue reta (Relâmpago)",
   "Cone: as wide at the end as it is long (Burning Hands)": "Cone: tão largo no fim quanto é comprido (Mãos Flamejantes)",
-  "Cube: the starting point is on one face (Thunderwave)": "Cubo: o ponto de origem fica numa face (Onda Trovejante)",
+  "Cube: drag from one corner to the opposite corner (Thunderwave)": "Cubo: arraste de um canto até o canto oposto (Onda Trovejante)",
   "Sphere or cylinder: a circle around a corner (Fireball, Moonbeam)": "Esfera ou cilindro: um círculo em volta de um canto (Bola de Fogo, Raio Lunar)",
   "Emanation: spreads out from a creature in every direction (Spirit Guardians). Press on a token.": "Emanação: se espalha a partir de uma criatura em todas as direções (Guardiões Espirituais). Pressione um token.",
   "Press on a token and drag outward.": "Pressione um token e arraste para fora.",
