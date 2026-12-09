@@ -533,6 +533,8 @@ button.pv-thumb:hover { border-color: var(--accent); }
 .hero-txt span { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
 .hero-tok .tok-av { width: 40px; height: 40px; font-size: 1rem; border-width: 3px; }
 .hero-prev { border-color: var(--side-pc); }
+.hero-gen-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hero-gen-row .tok-av { width: 48px; height: 48px; font-size: 1.3rem; border-width: 3px; }
 .hero-groups .chip { border-left: 4px solid var(--book, var(--line)); }
 /* Tokens tab */
 .app[data-tab="tokens"] .panes, .app[data-tab="tokens"] .initview, .app[data-tab="tokens"] .mapsview, .app[data-tab="tokens"] #newBtn { display: none; }
@@ -1544,7 +1546,10 @@ button.cb-pic { cursor: zoom-in; }
         <div class="field"><label for="heroName">Name</label><input id="heroName" maxlength="40" placeholder="e.g. Aria"></div>
         <div class="field"><label for="heroAc">AC</label><input id="heroAc" type="text" maxlength="8" placeholder="e.g. 16 or 16/18"></div>
       </div>
-      <div class="field"><label for="heroTok">Token</label><select id="heroTok"></select><span class="hint">Make tokens in the Tokens tab. When this hero joins a fight, the token is linked to them there.</span></div>
+      <div class="field"><label for="heroTok">Token</label><select id="heroTok"></select><span class="hint">Make tokens in the Tokens tab, or pick Generic token. When this hero joins a fight, the token is linked to them there.</span></div>
+      <div class="field hero-gen" id="heroGenRow" hidden><span class="lbl">Generic token</span>
+        <div class="hero-gen-row"><span id="heroGenPrev"></span><div class="swatches" id="heroGenRims" role="radiogroup" aria-label="Rim colour"></div></div>
+        <span class="hint">A plain token with the hero’s initial. It’s added to the Tokens tab when you save.</span></div>
       <div class="field"><span class="lbl">Groups</span><div class="chips hero-groups" id="heroGroups"></div></div>
       <p class="err" id="heroErr" hidden></p>
       <div class="row-end">
@@ -1834,7 +1839,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-225358';
+const APP_BUILD = '20261209-230159';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4832,6 +4837,7 @@ document.addEventListener('click', async ev => {
   if (t.dataset.hgcolor && state.hgEd) { state.hgEd.color = t.dataset.hgcolor; $('#hgColors').innerHTML = colorSwatches(state.hgEd.color, 'data-hgcolor'); return; }
   if (t.dataset.tokedit) { openTokDlg(tokLib(t.dataset.tokedit)); return; }
   if (t.dataset.tokpick) { placeToken(t.dataset.tokpick); return; }
+  if (t.dataset.herorim && state.heroEd) { state.heroEd.genRim = t.dataset.herorim; renderHeroDlg(); return; }
   if (t.dataset.tokrim && state.tokEd) { state.tokEd.rim = t.dataset.tokrim; renderTokDlg(); return; }
   if (t.dataset.mtool) {
     if (dmViewer) dmViewer.tool.cancelPoly();
@@ -6546,7 +6552,8 @@ function openHeroDlg(h) {
     : { id: null, name: '', ac: null, image: '', thumb: '', tokenId: '', groupIds: state.heroGroup !== 'all' ? [state.heroGroup] : [], uploaded: [] };
   $('#heroDlgTitle').textContent = h ? 'Edit hero' : 'New hero';
   $('#heroName').value = state.heroEd.name; $('#heroAc').value = state.heroEd.ac || '';
-  $('#heroTok').innerHTML = '<option value="">No token</option>' + [...state.tokens].sort((a, b) => a.name.localeCompare(b.name)).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  state.heroEd.genRim = state.heroEd.genRim || '#3a7be2';
+  $('#heroTok').innerHTML = '<option value="">No token</option><option value="__generic">Generic token (hero’s initial)</option>' + [...state.tokens].sort((a, b) => a.name.localeCompare(b.name)).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
   $('#heroTok').value = state.heroEd.tokenId && tokLib(state.heroEd.tokenId) ? state.heroEd.tokenId : '';
   $('#heroDel').hidden = !h; $('#heroErr').hidden = true;
   renderHeroDlg(); $('#heroSheet').hidden = false; $('#heroName').focus();
@@ -6556,6 +6563,12 @@ function renderHeroDlg() {
   $('#heroPrev').innerHTML = isAssetId(e.image) ? `<img src="${imgSrc(e.thumb || e.image)}" alt="">` : esc((str($('#heroName').value) || '?')[0].toUpperCase());
   $('#heroPicRemove').hidden = !isAssetId(e.image);
   $('#heroPick').textContent = e.uploading ? 'Uploading…' : isAssetId(e.image) ? 'Change picture' : 'Choose picture';
+  const gen = $('#heroTok').value === '__generic';
+  $('#heroGenRow').hidden = !gen;
+  if (gen) {
+    $('#heroGenPrev').innerHTML = tokAv({ rim: e.genRim, image: '', name: str($('#heroName').value) || '?' });
+    $('#heroGenRims').innerHTML = RIM_COLORS.map(c => `<button type="button" role="radio" data-herorim="${c}" aria-checked="${e.genRim === c}" aria-label="Rim ${c}" style="--sw:${c}"></button>`).join('');
+  }
   $('#heroGroups').innerHTML = sortedGroups().map(g => `<button type="button" class="chip" data-herogrp="${esc(g.id)}" aria-pressed="${e.groupIds.includes(g.id)}" style="--book:${bookColor(g)}">${esc(g.name)}</button>`).join('')
     || '<span class="hint">No groups yet. Make one with <b>+ New group</b> on the shelf.</span>';
 }
@@ -6593,8 +6606,20 @@ async function saveHero(ev) {
   if (!state.db) { showErr('#heroErr', 'Not connected, so the hero can’t be saved right now.'); return; }
   const old = e.id ? state.heroes.find(h => h.id === e.id) : null;
   const ref = old ? state.db.collection('heroes').doc(old.id) : state.db.collection('heroes').doc();
+  // Generic token: make a plain library token named after the hero (initial on a coloured rim) and use it.
+  let tokenId = $('#heroTok').value || '';
+  if (tokenId === '__generic') {
+    try {
+      const tref = state.db.collection('tokens').doc();
+      const tdata = { name, image: '', thumb: '', rim: RIM_COLORS.includes(e.genRim) ? e.genRim : RIM_COLORS[6], link: '', createdAt: Date.now() };
+      await tref.set(tdata);
+      const rec = cleanTokLib({ ...tdata, id: tref.id });
+      if (!state.tokens.some(t => t.id === rec.id)) state.tokens.push(rec);
+      tokenId = tref.id; afterTokChange();
+    } catch (err) { showErr('#heroErr', saveErrorText(err)); return; }
+  }
   const data = { name, ac: acOrNull($('#heroAc').value), image: isAssetId(e.image) ? e.image : '', thumb: isAssetId(e.image) && isAssetId(e.thumb) ? e.thumb : '',
-    tokenId: $('#heroTok').value || '', groupIds: e.groupIds.filter(id => state.groups.some(g => g.id === id)), createdAt: old ? old.createdAt : Date.now() };
+    tokenId, groupIds: e.groupIds.filter(id => state.groups.some(g => g.id === id)), createdAt: old ? old.createdAt : Date.now() };
   try {
     await ref.set(data);
     const keep = new Set([data.image, data.thumb]), drop = e.uploaded.filter(id => !keep.has(id));
@@ -6689,6 +6714,7 @@ $('#heroForm').addEventListener('submit', saveHero);
 $('#hgForm').addEventListener('submit', saveHg);
 $('#heroFile').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; heroUpload(f); });
 $('#heroName').addEventListener('input', renderHeroDlg);
+$('#heroTok').addEventListener('change', renderHeroDlg);
 $('#heroQ').addEventListener('input', e => { state.heroQ = e.target.value; renderHeroes(); });
 document.addEventListener('paste', e => {
   if ($('#heroSheet').hidden || !state.heroEd) return;
@@ -6970,6 +6996,9 @@ const PT = {
   "e.g. Aria": "ex.: Aria", "e.g. 16 or 16/18": "ex.: 16 ou 16/18", "No token": "Sem token", "Edit group": "Editar grupo", "New group": "Novo grupo", "Group name": "Nome do grupo",
   "e.g. Curse of Strahd party": "ex.: grupo de Curse of Strahd", "Group colour": "Cor do grupo", "Delete group": "Excluir grupo", "Group saved": "Grupo salvo", "Hero saved": "Herói salvo",
   "Make tokens in the Tokens tab. When this hero joins a fight, the token is linked to them there.": "Crie tokens na aba Tokens. Quando este herói entra num combate, o token é vinculado a ele lá.",
+  "Make tokens in the Tokens tab, or pick Generic token. When this hero joins a fight, the token is linked to them there.": "Crie tokens na aba Tokens ou escolha Token genérico. Quando este herói entra num combate, o token é vinculado a ele lá.",
+  "Generic token": "Token genérico", "Generic token (hero’s initial)": "Token genérico (inicial do herói)",
+  "A plain token with the hero’s initial. It’s added to the Tokens tab when you save.": "Um token simples com a inicial do herói. Ele entra na aba Tokens quando você salva.",
   "Give the hero a name.": "Dê um nome ao herói.", "Give the group a name.": "Dê um nome ao grupo.", "No AC": "Sem CA", "No heroes here.": "Nenhum herói aqui.", "No heroes yet": "Nenhum herói ainda",
   "Not connected, so the hero can’t be saved right now.": "Desconectado, então o herói não pode ser salvo agora.", "Not connected, so the group can’t be saved right now.": "Desconectado, então o grupo não pode ser salvo agora.",
   "Thursday party": "Grupo de quinta", "Players": "Jogadores", "No groups yet": "Nenhum grupo ainda",
