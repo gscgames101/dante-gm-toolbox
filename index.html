@@ -772,6 +772,10 @@ button.cb-pic { cursor: zoom-in; }
 .grid-num { display: inline-flex; align-items: center; gap: 5px; font-size: .85rem; color: var(--muted); }
 .grid-num input { width: 74px; }
 .grid-colors { display: inline-flex; gap: 5px; }
+.area-bar { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 8px; border: 1px solid #f08c2e; border-radius: 8px; }
+.area-bar[hidden] { display: none; }
+.area-hits { font-size: .85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 14em; min-width: 0; max-width: 32em; }
+.area-hits b { color: var(--ink, inherit); }
 .grid-colors button { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--sw); box-shadow: 0 0 0 1px var(--line); }
 .grid-colors button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
 #gridToggle[aria-pressed="true"], #gridSnap[aria-pressed="true"], #gridAdjustBtn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -975,6 +979,7 @@ button.cb-pic { cursor: zoom-in; }
             <button type="button" data-mtool="text" aria-pressed="false" title="Tap the map to write text">Text</button>
             <button type="button" data-mtool="erase" aria-pressed="false" title="Tap a mark to delete it">Erase</button>
             <button type="button" data-mtool="ruler" aria-pressed="false" title="Drag from one square to another to measure the distance in feet (needs a grid)">Ruler</button>
+            <button type="button" data-mtool="area" aria-pressed="false" title="Spell areas: line, cone, cube, sphere or emanation. Shows which squares and tokens are caught (needs a grid)">Area</button>
           </div>
           <div class="map-colors" id="mapColors" role="radiogroup" aria-label="Colour"></div>
           <label class="color-pick" title="Pick any colour"><input type="color" id="mapColorPick" value="#e2463a" aria-label="Pick any colour"></label>
@@ -1010,6 +1015,18 @@ button.cb-pic { cursor: zoom-in; }
               <label class="tok-size"><span id="tokSizeLbl">Size</span> <input type="range" id="tokSize" min="1" max="40" step="0.5" aria-label="Token size"> <span id="tokSizeVal"></span></label>
               <button type="button" class="btn small ghost danger" data-act="tok-remove">Remove from map</button>
             </div>
+            <div class="area-bar" id="areaBar" hidden>
+              <span class="seg" role="group" aria-label="Area shape">
+                <button type="button" data-ashape="line" title="Line: starts at a corner and runs straight (Lightning Bolt)">Line</button>
+                <button type="button" data-ashape="cone" title="Cone: as wide at the end as it is long (Burning Hands)">Cone</button>
+                <button type="button" data-ashape="cube" title="Cube: the starting point is on one face (Thunderwave)">Cube</button>
+                <button type="button" data-ashape="sphere" title="Sphere or cylinder: a circle around a corner (Fireball, Moonbeam)">Sphere / cylinder</button>
+                <button type="button" data-ashape="emanation" title="Emanation: spreads out from a creature in every direction (Spirit Guardians). Press on a token.">Emanation</button>
+              </span>
+              <label class="grid-num"><span id="areaSizeLbl">Size</span> <input type="number" id="areaSize" min="5" max="1000" step="5" inputmode="numeric"> ft</label>
+              <label class="grid-num" id="areaWidthLbl" hidden>Width <input type="number" id="areaWidth" min="5" max="100" step="5" inputmode="numeric"> ft</label>
+              <span class="area-hits" id="areaHits"></span>
+            </div>
           </div>
           <div class="grid-row" id="gridRow">
             <button type="button" class="btn small" data-act="grid-toggle" id="gridToggle" aria-pressed="false" title="Show or hide the grid lines. For a map with its own grid drawn on it, line the grid up and keep it hidden: tokens still snap.">Grid: off</button>
@@ -1029,6 +1046,10 @@ button.cb-pic { cursor: zoom-in; }
               </span>
               <span class="seg" role="group" aria-label="Square size">
                 <button type="button" data-gridnudge="s,-0.1" title="Smaller squares">−</button><button type="button" data-gridnudge="s,0.1" title="Bigger squares">+</button>
+              </span>
+              <span class="seg" role="group" aria-label="Which squares an area hits">
+                <button type="button" data-gridcover="half" title="A square is hit when the area covers at least half of it (DMG rule)">Hit: half a square</button>
+                <button type="button" data-gridcover="any" title="A square is hit when the area touches any part of it">Hit: any part</button>
               </span>
               <span class="grid-colors" id="gridColors" role="radiogroup" aria-label="Grid colour"></span>
               <label class="tok-size">Lines <input type="range" id="gridOpacity" min="0.05" max="1" step="0.05" aria-label="Grid line strength"></label>
@@ -1839,7 +1860,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-230159';
+const APP_BUILD = '20261209-232229';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4841,10 +4862,21 @@ document.addEventListener('click', async ev => {
   if (t.dataset.tokrim && state.tokEd) { state.tokEd.rim = t.dataset.tokrim; renderTokDlg(); return; }
   if (t.dataset.mtool) {
     if (dmViewer) dmViewer.tool.cancelPoly();
-    state.mapTool = t.dataset.mtool; state.ruler = null;
+    state.mapTool = t.dataset.mtool; state.ruler = null; state.area = null;
+    if (state.mapTool === 'area') { const m = curMap(); if (!(m && m.grid)) toast('Areas need a grid. Tap Grid or Adjust grid first.'); }
     if (state.mapTool === 'ruler') { const m = curMap(); toast(m && m.grid ? 'Drag from one square to another to measure.' : 'The ruler needs a grid. Tap Grid or Adjust grid first.'); }
     renderMapWork(); return;
   }
+  if (t.dataset.ashape) {
+    state.areaShape = t.dataset.ashape;
+    const m = curMap(), a = state.area;
+    // keep the current area where it is, in the new shape (an emanation needs a token, so it starts over)
+    if (a && m && m.grid && (t.dataset.ashape === 'emanation') === (a.shape === 'emanation')) state.area = { ...a, shape: t.dataset.ashape, size: state.areaSizes[t.dataset.ashape],
+      u: t.dataset.ashape === 'cube' ? (Math.abs(a.u.x) >= Math.abs(a.u.y) ? { x: Math.sign(a.u.x) || 1, y: 0 } : { x: 0, y: Math.sign(a.u.y) || 1 }) : a.u };
+    else state.area = null;
+    drawDmMarks(); renderAreaBar(); return;
+  }
+  if (t.dataset.gridcover) { changeGrid(g => ({ ...g, cover: t.dataset.gridcover })); return; }
   if (t.dataset.griddiag) { changeGrid(g => ({ ...g, diag: t.dataset.griddiag })); return; }
   if (t.dataset.msize) { state.mapSize = t.dataset.msize; renderMapWork(); return; }
   if (t.dataset.mvis) { state.mapVis = t.dataset.mvis; renderMapWork(); return; }
@@ -5309,9 +5341,9 @@ function cleanGrid(g) {
   const s = Math.min(2000, Math.round(+g.s * 100) / 100), mod = v => { v = Math.round((+v || 0) * 100) / 100 % s; return v < 0 ? v + s : v; };
   return { on: !!g.on, snap: g.snap !== false, s, x: mod(g.x), y: mod(g.y),
     c: /^#[0-9a-f]{6}$/i.test(g.c) ? g.c : '#000000', o: Math.min(1, Math.max(0.05, Number.isFinite(+g.o) ? +g.o : 0.35)),
-    ft: Math.min(1000, Math.max(1, Math.round(+g.ft) || 5)), diag: g.diag === '510' ? '510' : '5' };
+    ft: Math.min(1000, Math.max(1, Math.round(+g.ft) || 5)), diag: g.diag === '510' ? '510' : '5', cover: g.cover === 'any' ? 'any' : 'half' };
 }
-const defaultGrid = m => ({ on: true, snap: true, s: Math.max(4, Math.round(Math.max(m.w || 1000, m.h || 1000) / 30)), x: 0, y: 0, c: '#000000', o: 0.35, ft: 5, diag: '5' });
+const defaultGrid = m => ({ on: true, snap: true, s: Math.max(4, Math.round(Math.max(m.w || 1000, m.h || 1000) / 30)), x: 0, y: 0, c: '#000000', o: 0.35, ft: 5, diag: '5', cover: 'half' });
 /* Ruler: state.ruler = {a, b}, two square centres (map pixels). Distance in squares, then feet:
    "Diagonal = 1" counts the longer side (5e default); "Diagonal 1/2" adds one extra square for every second diagonal. */
 const cellCentre = (g, p) => ({ x: g.x + (Math.floor((p.x - g.x) / g.s) + 0.5) * g.s, y: g.y + (Math.floor((p.y - g.y) / g.s) + 0.5) * g.s });
@@ -5319,6 +5351,141 @@ function rulerFeet(g, a, b) {
   const dx = Math.abs(Math.round((b.x - a.x) / g.s)), dy = Math.abs(Math.round((b.y - a.y) / g.s));
   const hi = Math.max(dx, dy), lo = Math.min(dx, dy);
   return (g.diag === '510' ? hi + Math.floor(lo / 2) : hi) * g.ft;
+}
+/* Areas of effect (DM only, like the ruler). state.area = {shape, o (origin, map px), u (unit direction), size, width (ft), tok (emanation source)}.
+   Shapes follow the 5e rules: line (length × width from one end), cone (as wide at the end as it is long), cube (origin on the
+   middle of one face, kept square to the grid), sphere/cylinder (circle of that radius), emanation (that far out from every
+   side of a creature's space). A square is hit when the area covers half of it (or any part: the grid's cover setting). */
+const AREA_SHAPES = ['line', 'cone', 'cube', 'sphere', 'emanation'];
+state.areaShape = 'sphere'; state.area = null; state.areaSizes = { line: 30, cone: 15, cube: 15, sphere: 20, emanation: 10 }; state.areaWidth = 5;
+const gridCorner = (g, p) => ({ x: g.x + Math.round((p.x - g.x) / g.s) * g.s, y: g.y + Math.round((p.y - g.y) / g.s) * g.s });
+// Cones, lines and cubes can also start on the middle of a square's edge (where a caster's cone usually starts).
+function gridEdgePoint(g, p) {
+  const h = g.s / 2, x = g.x + Math.round((p.x - g.x) / h) * h, y = g.y + Math.round((p.y - g.y) / h) * h;
+  const cx = Math.abs(((x - g.x) / g.s) % 1) > 0.25, cy = Math.abs(((y - g.y) / g.s) % 1) > 0.25;
+  if (!(cx && cy)) return { x, y };  // a corner or an edge midpoint
+  return gridCorner(g, p);           // not a square's centre
+}
+function tokFoot(g, t) { const h = Math.max(1, Math.round(t.s / g.s)) * g.s / 2; return { x0: t.x - h, y0: t.y - h, x1: t.x + h, y1: t.y + h }; }
+function areaGeom(m, a) {
+  const g = m.grid, P = g.s / g.ft, L = a.size * P, u = a.u, n = { x: -u.y, y: u.x }, o = a.o;
+  // Square to the grid, a cube or line an odd number of squares wide would straddle half squares: shift it half a square
+  // (to the side the drag leaned), so it covers whole squares like the DMG's templates.
+  const axis = Math.abs(u.x) > 0.999 || Math.abs(u.y) > 0.999, across = a.shape === 'cube' ? a.size / g.ft : a.shape === 'line' ? a.width / g.ft : 0;
+  let sh = 0;
+  if (axis && Number.isInteger(across) && across > 0) {
+    const pc = ((o.x - g.x) * n.x + (o.y - g.y) * n.y) / g.s, e = pc - across / 2, fr = e - Math.floor(e);
+    if (Math.abs(fr - 0.5) < 0.01) sh = (a.side || 1) * g.s / 2;
+  }
+  const at = (d, w) => ({ x: o.x + u.x * d + n.x * (w + sh), y: o.y + u.y * d + n.y * (w + sh) });
+  if (a.shape === 'sphere') return { k: 'circle', c: o, r: L };
+  if (a.shape === 'cone') return { k: 'poly', p: [o, at(L, L / 2), at(L, -L / 2)], end: at(L, 0) };
+  if (a.shape === 'line') { const w = a.width * P / 2; return { k: 'poly', p: [at(0, w), at(L, w), at(L, -w), at(0, -w)], end: at(L, 0) }; }
+  if (a.shape === 'cube') return { k: 'poly', p: [at(0, L / 2), at(L, L / 2), at(L, -L / 2), at(0, -L / 2)], end: at(L, 0) };
+  const t = (m.tokens || []).find(x => x.id === a.tok); if (!t) return null;
+  return { k: 'eman', f: tokFoot(g, t), r: L };
+}
+function inArea(geo, x, y) {
+  if (geo.k === 'circle') return Math.hypot(x - geo.c.x, y - geo.c.y) <= geo.r;
+  if (geo.k === 'eman') {
+    const f = geo.f; if (x > f.x0 && x < f.x1 && y > f.y0 && y < f.y1) return false;  // not the creature's own space
+    return Math.hypot(x - Math.max(f.x0, Math.min(x, f.x1)), y - Math.max(f.y0, Math.min(y, f.y1))) <= geo.r;
+  }
+  const p = geo.p; let sign = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length], c = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+    if (Math.abs(c) < 1e-9) continue;
+    if (!sign) sign = Math.sign(c); else if (Math.sign(c) !== sign) return false;
+  }
+  return true;
+}
+function areaBox(geo) {
+  if (geo.k === 'circle') return { x0: geo.c.x - geo.r, y0: geo.c.y - geo.r, x1: geo.c.x + geo.r, y1: geo.c.y + geo.r };
+  if (geo.k === 'eman') return { x0: geo.f.x0 - geo.r, y0: geo.f.y0 - geo.r, x1: geo.f.x1 + geo.r, y1: geo.f.y1 + geo.r };
+  const xs = geo.p.map(q => q.x), ys = geo.p.map(q => q.y);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+// Squares the area hits, as "col,row" keys (6×6 sample points per square).
+function areaCells(m, geo) {
+  const g = m.grid, b = areaBox(geo), N = 6, need = g.cover === 'any' ? 1 : N * N / 2, out = new Map();
+  const c0 = Math.floor((b.x0 - g.x) / g.s), c1 = Math.floor((b.x1 - g.x) / g.s), r0 = Math.floor((b.y0 - g.y) / g.s), r1 = Math.floor((b.y1 - g.y) / g.s);
+  for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) {
+    let hit = 0;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (inArea(geo, g.x + (c + (i + 0.5) / N) * g.s, g.y + (r + (j + 0.5) / N) * g.s)) hit++;
+    if (hit >= need) out.set(c + ',' + r, { c, r });
+  }
+  return out;
+}
+// Tokens with any of their squares in the area (not the creature an emanation comes from).
+function areaCaught(m, cells, a) {
+  const g = m.grid;
+  return resolveTokens(m).filter(t => {
+    if (a.shape === 'emanation' && t.id === a.tok) return false;
+    const f = tokFoot(g, t);
+    for (let c = Math.floor((f.x0 - g.x) / g.s + 0.01); c * g.s + g.x < f.x1 - 0.01; c++)
+      for (let r = Math.floor((f.y0 - g.y) / g.s + 0.01); r * g.s + g.y < f.y1 - 0.01; r++) if (cells.has(c + ',' + r)) return true;
+    return false;
+  });
+}
+const AREA_NAMES = { en: { line: 'line', cone: 'cone', cube: 'cube', sphere: 'radius', emanation: 'emanation' }, pt: { line: 'linha', cone: 'cone', cube: 'cubo', sphere: 'raio', emanation: 'emanação' } };
+function areaSvg(m) {
+  const a = state.area, g = m.grid; if (!a || !g) return '';
+  const geo = areaGeom(m, a); if (!geo) return '';
+  const cells = areaCells(m, geo), caught = areaCaught(m, cells, a), k = 1 / (dmViewer ? dmViewer.s : 1), col = '#f08c2e';
+  const ft = LANG === 'pt' ? 'pés' : 'ft', nm = (AREA_NAMES[LANG] || AREA_NAMES.en)[a.shape];
+  const hits = $('#areaHits');
+  if (hits) {
+    const sq = cells.size, pt = LANG === 'pt';
+    hits.innerHTML = `${sq} ${pt ? (sq === 1 ? 'quadrado' : 'quadrados') : (sq === 1 ? 'square' : 'squares')} · `
+      + (caught.length ? `${pt ? 'Atingidos' : 'Caught'}: <b>${caught.map(t => esc(t.name)).join(', ')}</b>` : (pt ? 'Nenhum token atingido' : 'No tokens caught'));
+  }
+  let out = `<g fill="${col}" fill-opacity="0.3" stroke="${col}" stroke-opacity="0.6" stroke-width="${k}">`
+    + [...cells.values()].map(q => `<rect x="${g.x + q.c * g.s}" y="${g.y + q.r * g.s}" width="${g.s}" height="${g.s}"/>`).join('') + '</g>';
+  const sw = 2.5 * k, dash = `stroke-dasharray="${8 * k} ${5 * k}"`;
+  if (geo.k === 'circle') out += `<circle cx="${geo.c.x}" cy="${geo.c.y}" r="${geo.r}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`;
+  else if (geo.k === 'eman') { const f = geo.f, r = geo.r; out += `<rect x="${f.x0 - r}" y="${f.y0 - r}" width="${f.x1 - f.x0 + 2 * r}" height="${f.y1 - f.y0 + 2 * r}" rx="${r}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`; }
+  else out += `<polygon points="${geo.p.map(q => q.x + ',' + q.y).join(' ')}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`;
+  if (geo.k !== 'eman') out += `<circle cx="${a.o.x}" cy="${a.o.y}" r="${5 * k}" fill="${col}" stroke="#000" stroke-width="${1.5 * k}"/>`;
+  const lp = geo.k === 'circle' ? { x: geo.c.x + 8 * k, y: geo.c.y - 8 * k } : geo.k === 'eman' ? { x: geo.f.x1 + 6 * k, y: geo.f.y0 - geo.r - 6 * k } : { x: geo.end.x + 10 * k, y: geo.end.y - 10 * k };
+  const fs = 18 * k, txt = a.shape === 'line' ? `${a.size} × ${a.width} ${ft} ${nm}` : `${a.size} ${ft} ${nm}`;
+  out += `<text x="${lp.x}" y="${lp.y}" font-size="${fs}" fill="#fff" stroke="#000" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="700" font-family="Alegreya Sans, sans-serif">${txt}</text>`;
+  return out;
+}
+// Start / reshape an area from a pointer: origin at a grid corner (emanation: the token pressed), size from the drag.
+function areaFrom(m, p0, p1, tokId) {
+  const g = m.grid, P = g.s / g.ft, shape = state.areaShape;
+  const a = { shape, o: shape === 'sphere' ? gridCorner(g, p0) : gridEdgePoint(g, p0), u: { x: 1, y: 0 }, size: state.areaSizes[shape], width: state.areaWidth, tok: tokId || null };
+  if (shape === 'emanation') {
+    const t = (m.tokens || []).find(x => x.id === tokId); if (!t) return null;
+    a.o = { x: t.x, y: t.y };
+    if (p1) { const f = tokFoot(g, t), d = Math.hypot(p1.x - Math.max(f.x0, Math.min(p1.x, f.x1)), p1.y - Math.max(f.y0, Math.min(p1.y, f.y1))); if (d > g.s / 3) a.size = Math.max(5, Math.round(d / P / 5) * 5); }
+    return a;
+  }
+  if (p1) {
+    const dx = p1.x - a.o.x, dy = p1.y - a.o.y, d = Math.hypot(dx, dy);
+    if (d > g.s / 3) {
+      a.u = { x: dx / d, y: dy / d };
+      if (shape === 'line') {  // a line within 6° of straight or diagonal snaps to it
+        const ang = Math.atan2(dy, dx), q = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+        if (Math.abs(ang - q) < Math.PI / 30) a.u = { x: Math.round(Math.cos(q) * 1e6) / 1e6, y: Math.round(Math.sin(q) * 1e6) / 1e6 };
+      }
+      if (shape === 'cube') a.u = Math.abs(dx) >= Math.abs(dy) ? { x: Math.sign(dx) || 1, y: 0 } : { x: 0, y: Math.sign(dy) || 1 };  // cubes stay square to the grid
+      a.size = Math.max(5, Math.round(d / P / 5) * 5);
+      a.side = (a.u.x * dy - a.u.y * dx) < 0 ? -1 : 1;  // which side of the direction the pointer leans
+    }
+  }
+  return a;
+}
+function renderAreaBar() {
+  const on = state.mapTool === 'area';
+  $('#areaBar').hidden = !on; if (!on) return;
+  document.querySelectorAll('[data-ashape]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ashape === state.areaShape)));
+  const sh = state.area ? state.area.shape : state.areaShape;
+  $('#areaSizeLbl').textContent = sh === 'sphere' ? 'Radius' : sh === 'emanation' ? 'Distance' : sh === 'cube' ? 'Side' : 'Length';
+  if (document.activeElement !== $('#areaSize')) $('#areaSize').value = state.area ? state.area.size : state.areaSizes[state.areaShape];
+  $('#areaWidthLbl').hidden = state.areaShape !== 'line';
+  if (document.activeElement !== $('#areaWidth')) $('#areaWidth').value = state.areaWidth;
+  if (!state.area) $('#areaHits').textContent = state.areaShape === 'emanation' ? 'Press on a token and drag outward.' : 'Press where the effect starts and drag to aim and size it.';
 }
 function rulerSvg(m) {
   const g = m.grid, r = state.ruler; if (!g || !r || !r.b) return '';
@@ -5660,7 +5827,7 @@ function hitMark(m, marks, pt, scale) {
 function drawDmMarks(extra, fogPreview) {
   const m = curMap(); if (!m) return;
   // The DM sees fog as a shade under their marks (so marks stay editable); fogPreview = fog with the step being drawn.
-  $('#mapSvg').innerHTML = gridSvg(m, 'dm', state.gridAdjust) + fogSvg(fogPreview ? { ...m, fog: fogPreview } : m, true, 'dm') + marksSvg(m, m.marks, true) + (extra || '') + (state.mapTool === 'ruler' ? rulerSvg(m) : '');
+  $('#mapSvg').innerHTML = gridSvg(m, 'dm', state.gridAdjust) + fogSvg(fogPreview ? { ...m, fog: fogPreview } : m, true, 'dm') + marksSvg(m, m.marks, true) + (extra || '') + (state.mapTool === 'ruler' ? rulerSvg(m) : '') + (state.mapTool === 'area' ? areaSvg(m) : '');
 }
 
 /* --- the DM's workspace --- */
@@ -5685,6 +5852,7 @@ function renderMapWork() {
   $('#fogToggle').textContent = fogOn ? 'Fog: on' : 'Fog: off';
   $('#fogTools').hidden = !fogOn;
   renderGridTools(m);
+  renderAreaBar();
   document.querySelectorAll('[data-mtool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mtool === state.mapTool)));
   $('#mapStage').classList.toggle('drawing', state.mapTool !== 'move');
   if (!dmViewer) {
@@ -5710,7 +5878,7 @@ function renderMapWork() {
   drawDmTokens();
 }
 function openMap(id) {
-  if (state.mapId !== id) { state.mapUndo = []; state.selTok = null; state.ruler = null; }
+  if (state.mapId !== id) { state.mapUndo = []; state.selTok = null; state.ruler = null; state.area = null; }
   state.mapId = id;
   $('#mapsView').dataset.mview = 'map';
   renderMaps();
@@ -5791,6 +5959,17 @@ function dmTool() {
       if (state.mapTool === 'move') return false;
       const pt = dmViewer.toImage(e); start = pt;
       if (state.mapTool === 'grid-fit') { fitBox = rectOf(pt, pt); return true; }
+      if (state.mapTool === 'area') {
+        if (!m.grid) { toast('Areas need a grid. Tap Grid or Adjust grid first.'); return false; }
+        let tokId = null;
+        if (state.areaShape === 'emanation') {
+          const t = (m.tokens || []).slice().reverse().find(x => Math.hypot(pt.x - x.x, pt.y - x.y) <= Math.max(x.s / 2, m.grid.s / 2));
+          if (!t) { toast('Press on a token: an emanation spreads out from a creature.'); return false; }
+          tokId = t.id;
+        }
+        state.area = areaFrom(m, pt, null, tokId); state.areaDrag = { p0: pt, tok: tokId };
+        drawDmMarks(); renderAreaBar(); return true;
+      }
       if (state.mapTool === 'ruler') {
         if (!m.grid) { toast('The ruler needs a grid. Tap Grid or Adjust grid first.'); return false; }
         const c = cellCentre(m.grid, pt); state.ruler = { a: c, b: c, on: true }; drawDmMarks(); return true;
@@ -5818,6 +5997,13 @@ function dmTool() {
       return true;
     },
     move(e) {
+      if (state.areaDrag) {
+        const m = curMap(); if (!m || !m.grid) return;
+        const a = areaFrom(m, state.areaDrag.p0, dmViewer.toImage(e), state.areaDrag.tok); if (!a) return;
+        state.area = a; state.areaSizes[a.shape] = a.size;
+        drawDmMarks(); renderAreaBar();
+        return;
+      }
       if (state.ruler && state.ruler.on) {
         const m = curMap(); if (!m || !m.grid) return;
         const c = cellCentre(m.grid, dmViewer.toImage(e));
@@ -5871,6 +6057,7 @@ function dmTool() {
         drawDmTokens();
         return;
       }
+      if (state.areaDrag) { state.areaDrag = null; return; }  // the area stays until the next one
       if (state.ruler && state.ruler.on) { state.ruler.on = false; return; }  // the measurement stays until the next one
       const pt = dmViewer.toImage(e);
       if (fitBox) {
@@ -5918,7 +6105,7 @@ function dmTool() {
           s: Math.max(4, Math.round(24 * mapBase(m) * sizeK() / Math.max(1, dmViewer.s / dmViewer.fitS))), t: '', n: '' }, true);
       }
     },
-    cancel() { stroke = null; fogOp = null; fitBox = null; if (state.ruler) state.ruler.on = false; if (tokDrag) { tokDrag = null; drawDmTokens(); } if (poly) drawPoly(); else drawDmMarks(); }
+    cancel() { stroke = null; fogOp = null; fitBox = null; if (state.ruler) state.ruler.on = false; state.areaDrag = null; if (tokDrag) { tokDrag = null; drawDmTokens(); } if (poly) drawPoly(); else drawDmMarks(); }
   };
 }
 /* Tapping a pin or a text with the Move tool opens it for editing. */
@@ -6195,6 +6382,7 @@ function renderGridTools(m) {
   if (document.activeElement !== $('#gridOpacity')) $('#gridOpacity').value = g.o;
   if (document.activeElement !== $('#gridFt')) $('#gridFt').value = g.ft;
   document.querySelectorAll('[data-griddiag]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.griddiag === g.diag)));
+  document.querySelectorAll('[data-gridcover]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.gridcover === g.cover)));
   $('#gridColors').innerHTML = GRID_COLORS.map(c => `<button type="button" role="radio" data-gridcolor="${c}" aria-checked="${g.c === c}" aria-label="${c}" style="--sw:${c}"></button>`).join('');
 }
 function gridAction(act) {
@@ -6227,6 +6415,15 @@ $('#gridSize').addEventListener('change', e => { const v = +e.target.value; if (
 $('#gridAcross').addEventListener('change', e => { const n = +e.target.value, m = curMap(); if (m && n >= 1) changeGrid(g => ({ ...g, s: (m.w || 1000) / n })); else renderGridTools(m); });
 $('#gridOpacity').addEventListener('input', e => changeGrid(g => ({ ...g, o: +e.target.value }), true));
 $('#gridOpacity').addEventListener('change', () => changeGrid(g => g));
+$('#areaSize').addEventListener('input', e => {
+  const v = Math.round(+e.target.value); if (!(v >= 1)) return;
+  const sh = state.area ? state.area.shape : state.areaShape; state.areaSizes[sh] = v;
+  if (state.area) { state.area.size = v; drawDmMarks(); }
+});
+$('#areaWidth').addEventListener('input', e => {
+  const v = Math.round(+e.target.value); if (!(v >= 1)) return;
+  state.areaWidth = v; if (state.area) { state.area.width = v; drawDmMarks(); }
+});
 $('#gridFt').addEventListener('change', e => { const v = Math.round(+e.target.value); if (v >= 1) changeGrid(g => ({ ...g, ft: v })); else renderGridTools(curMap()); });
 
 /* --- the Tokens tab --- */
@@ -6944,7 +7141,21 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "1 square =": "1 quadrado =", "ft": "pés", "Diagonals": "Diagonais",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Line": "Linha", "Cone": "Cone", "Cube": "Cubo",
+  "Sphere / cylinder": "Esfera / cilindro", "Emanation": "Emanação", "Radius": "Raio", "Distance": "Distância", "Side": "Lado", "Length": "Comprimento", "Width": "Largura",
+  "Area shape": "Forma da área", "Which squares an area hits": "Quais quadrados uma área atinge", "Hit: half a square": "Atinge: meio quadrado", "Hit: any part": "Atinge: qualquer parte",
+  "A square is hit when the area covers at least half of it (DMG rule)": "Um quadrado é atingido quando a área cobre pelo menos metade dele (regra do Guia do Mestre)",
+  "A square is hit when the area touches any part of it": "Um quadrado é atingido quando a área toca qualquer parte dele",
+  "Spell areas: line, cone, cube, sphere or emanation. Shows which squares and tokens are caught (needs a grid)": "Áreas de magia: linha, cone, cubo, esfera ou emanação. Mostra quais quadrados e tokens são atingidos (precisa de grade)",
+  "Line: starts at a corner and runs straight (Lightning Bolt)": "Linha: começa num canto e segue reta (Relâmpago)",
+  "Cone: as wide at the end as it is long (Burning Hands)": "Cone: tão largo no fim quanto é comprido (Mãos Flamejantes)",
+  "Cube: the starting point is on one face (Thunderwave)": "Cubo: o ponto de origem fica numa face (Onda Trovejante)",
+  "Sphere or cylinder: a circle around a corner (Fireball, Moonbeam)": "Esfera ou cilindro: um círculo em volta de um canto (Bola de Fogo, Raio Lunar)",
+  "Emanation: spreads out from a creature in every direction (Spirit Guardians). Press on a token.": "Emanação: se espalha a partir de uma criatura em todas as direções (Guardiões Espirituais). Pressione um token.",
+  "Press on a token and drag outward.": "Pressione um token e arraste para fora.",
+  "Press where the effect starts and drag to aim and size it.": "Pressione onde o efeito começa e arraste para mirar e dimensionar.",
+  "Areas need a grid. Tap Grid or Adjust grid first.": "Áreas precisam de uma grade. Toque em Grade ou Ajustar grade primeiro.",
+  "Press on a token: an emanation spreads out from a creature.": "Pressione um token: uma emanação se espalha a partir de uma criatura.", "1 square =": "1 quadrado =", "ft": "pés", "Diagonals": "Diagonais",
   "Diagonal = 1": "Diagonal = 1", "Diagonal 1/2": "Diagonal 1/2",
   "Drag from one square to another to measure the distance in feet (needs a grid)": "Arraste de um quadrado a outro para medir a distância em pés (precisa de grade)",
   "Every diagonal square counts as one square (the usual 5e rule)": "Cada quadrado na diagonal conta como um (a regra comum da 5e)",
