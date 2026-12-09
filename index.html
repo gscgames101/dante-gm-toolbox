@@ -292,6 +292,8 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .book-all { --book: var(--ink); color: var(--bg); --cover-rule: currentColor; }
 .book-new { background: transparent; color: var(--muted); border: 2px dashed var(--line); box-shadow: none; justify-content: center; align-items: center; text-align: center; padding: 8px; font-weight: 700; }
 .book-new::after { display: none; }
+/* "‹ Shelves" and "+ New book" are small pills, not book-sized tiles */
+.book.book-new { width: auto; height: auto; min-height: 40px; align-self: center; padding: 6px 14px; border-radius: 999px; border-width: 1.5px; white-space: nowrap; font-size: .85rem; }
 /* Bookshelves: a wooden case showing the spines of its books in their cover colours. Wood is its own material in both themes. */
 .shelf-mode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 #shelfBooks .chip { display: inline-flex; align-items: center; gap: 6px; }
@@ -311,7 +313,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .bcase-empty { align-self: center; font-size: .78rem; font-style: italic; opacity: .7; }
 .bcase:hover { transform: translateY(-3px); }
 .bcase[aria-pressed="true"] { transform: translateY(-6px); outline: 2px solid var(--accent); outline-offset: 3px; }
-.book-back { font-size: 1rem; }
+.book-back { font-size: .85rem; }
 .shelf-empty { flex: none; align-self: center; max-width: 15rem; margin: 0; font-size: .88rem; color: var(--muted); }
 /* "Add monsters": title, books and search stay put; only the monster list scrolls */
 .pick-top { position: sticky; top: 0; z-index: 3; background: var(--bg); border-bottom: 1px solid var(--line); margin-bottom: 8px; }
@@ -1792,7 +1794,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-194040';
+const APP_BUILD = '20261209-194538';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
