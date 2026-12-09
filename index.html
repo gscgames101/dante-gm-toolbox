@@ -293,7 +293,9 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .book-new { background: transparent; color: var(--muted); border: 2px dashed var(--line); box-shadow: none; justify-content: center; align-items: center; text-align: center; padding: 8px; font-weight: 700; }
 .book-new::after { display: none; }
 /* Bookshelves: a wooden case showing the spines of its books in their cover colours. Wood is its own material in both themes. */
-.shelf-mode { display: flex; margin-top: 10px; }
+.shelf-mode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+#shelfBooks .chip { display: inline-flex; align-items: center; gap: 6px; }
+#shelfBooks .chip::before { content: ""; width: 9px; height: 12px; border-radius: 1px 2px 2px 1px; background: var(--book); }
 .shelf-mode .seg button { padding: 0 14px; font-size: .85rem; }
 .bcase { flex: none; position: relative; height: 8rem; min-width: 9.5rem; max-width: 13rem; border: 0; border-radius: 4px; padding: 30px 12px 12px; text-align: left;
   background: linear-gradient(#24170e, #3a2515); color: var(--cover-ink); display: flex; align-items: flex-end; gap: 2px;
@@ -1457,7 +1459,7 @@ button.cb-pic { cursor: zoom-in; }
     <form class="confirm-box book-dlg" id="shelfForm" autocomplete="off" novalidate>
       <h3 class="dlg-h" id="shelfDlgTitle">New shelf</h3>
       <div class="field"><label for="shelfName">Shelf name</label><input id="shelfName" maxlength="40" placeholder="My campaign"></div>
-      <p class="hint" style="margin:0">To put a book on this shelf, open the book and tap Edit book. A book can sit on several shelves.</p>
+      <div class="field"><span class="lbl">Books on this shelf</span><div class="chips wrap" id="shelfBooks" role="group" aria-label="Books on this shelf"></div><p class="hint" id="shelfBooksHint" style="margin:0"></p></div>
       <p class="err" id="shelfErr" hidden></p>
       <div class="row-end">
         <button type="button" class="btn ghost danger" data-act="shelf-delete" id="shelfDel">Delete shelf</button>
@@ -1790,7 +1792,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-170014';
+const APP_BUILD = '20261209-185619';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2224,7 +2226,7 @@ function setSrd(list) {
 function sortedBooks() { return [...state.books].sort((a, b) => a.name.localeCompare(b.name)); }
 /* Bookshelves (shelves/<id>: {name, bookIds, createdAt}) group books. A book can be on several shelves, or none.
    The shelf keeps the list, so the shared SRD book can be shelved too. */
-state.shelves = []; state.shelfMode = 'books'; state.shelf = ''; state.shelfEditing = null; state.bookShelfSel = [];
+state.shelves = []; state.shelfMode = 'books'; state.shelf = ''; state.shelfEditing = null; state.bookShelfSel = []; state.shelfBookSel = [];
 const cleanShelf = s => ({ id: s.id, name: str(s.name).slice(0, 40) || 'Shelf', bookIds: Array.isArray(s.bookIds) ? [...new Set(s.bookIds.filter(x => typeof x === 'string' && x))] : [], createdAt: s.createdAt || 0 });
 const sortedShelves = () => [...state.shelves].sort((a, b) => a.name.localeCompare(b.name));
 const shelfBooks = s => sortedBooks().filter(b => s.bookIds.includes(b.id));
@@ -2252,17 +2254,18 @@ function renderShelf() {
   const bookTile = b => tile(b.id, b.name, count(b.id), coverStyle(b.color));
   const newBook = state.canWrite ? `<button class="book book-new" data-act="book-new">+ New book</button>` : '';
   $('#shelfMode').innerHTML = `<div class="seg" role="group" aria-label="Show">
-    <button type="button" data-shelfmode="books" aria-pressed="${mode === 'books'}">All books</button><button type="button" data-shelfmode="shelves" aria-pressed="${mode === 'shelves'}">Shelves</button></div>`;
+    <button type="button" data-shelfmode="books" aria-pressed="${mode === 'books'}">All books</button><button type="button" data-shelfmode="shelves" aria-pressed="${mode === 'shelves'}">Shelves</button></div>`
+    + (state.canWrite ? `<button type="button" class="btn small ghost" data-act="shelf-new">+ New shelf</button>` : '');
   if (mode === 'books') {
     $('#shelf').innerHTML = tile('all', 'All monsters', state.monsters.length, '', 'book-all') + sortedBooks().map(bookTile).join('') + newBook;
   } else if (sh) {
     const books = shelfBooks(sh);
     $('#shelf').innerHTML = `<button class="book book-new book-back" data-act="shelf-back">‹ Shelves</button>` + books.map(bookTile).join('')
-      + (books.length ? '' : `<p class="shelf-empty">Nothing on this shelf yet. Open a book, tap Edit book and tick this shelf.</p>`) + newBook;
+      + (books.length ? '' : `<p class="shelf-empty">Nothing on this shelf yet. Tap Edit shelf to pick its books.</p>`) + newBook;
   } else {
     const shelved = new Set(state.shelves.flatMap(s => s.bookIds));
-    $('#shelf').innerHTML = sortedShelves().map(caseTile).join('') + sortedBooks().filter(b => !shelved.has(b.id)).map(bookTile).join('')
-      + (state.canWrite ? `<button class="book book-new" data-act="shelf-new">+ New shelf</button>` + newBook : '');
+    $('#shelf').innerHTML = (state.canWrite ? `<button class="book book-new" data-act="shelf-new">+ New shelf</button>` : '')
+      + sortedShelves().map(caseTile).join('') + sortedBooks().filter(b => !shelved.has(b.id)).map(bookTile).join('') + newBook;
   }
   const bar = $('#bookBar'), cur = state.books.find(b => b.id === state.book);
   bar.hidden = !cur && !sh;
@@ -2283,8 +2286,16 @@ function openShelfDlg(shelf) {
   state.shelfEditing = shelf ? shelf.id : null;
   $('#shelfDlgTitle').textContent = shelf ? 'Edit shelf' : 'New shelf';
   $('#shelfName').value = shelf ? shelf.name : '';
+  // A new shelf starts with the book that's open, if any.
+  state.shelfBookSel = shelf ? [...shelf.bookIds] : (state.book !== 'all' ? [state.book] : []);
+  renderShelfBooks();
   $('#shelfDel').hidden = !shelf; $('#shelfErr').hidden = true;
   $('#shelfSheet').hidden = false; $('#shelfName').focus();
+}
+function renderShelfBooks() {
+  const books = sortedBooks();
+  $('#shelfBooks').innerHTML = books.map(b => `<button type="button" class="chip" data-shelfbook="${esc(b.id)}" aria-pressed="${state.shelfBookSel.includes(b.id)}" style="--book:${bookColor(b)}">${esc(b.name)}</button>`).join('');
+  $('#shelfBooksHint').textContent = books.length ? 'Tap the books that go on this shelf. A book can sit on several shelves.' : 'No books yet. Make a book first, then put it on a shelf.';
 }
 async function saveShelf(e) {
   e.preventDefault();
@@ -2295,10 +2306,13 @@ async function saveShelf(e) {
   const ref = old ? state.db.collection('shelves').doc(old.id) : state.db.collection('shelves').doc();
   $('#shelfSave').disabled = true;
   try {
-    if (old) await ref.update({ name });
-    else await ref.set({ name, bookIds: [], createdAt: Date.now() });
-    if (!old && !state.shelves.some(s => s.id === ref.id)) state.shelves.push({ id: ref.id, name, bookIds: [], createdAt: Date.now() });
-    if (old) old.name = name;
+    const known = new Set(state.books.map(b => b.id));
+    // Keep ids of books this view can't see (e.g. not loaded yet) so saving never drops them.
+    const bookIds = [...new Set([...state.shelfBookSel.filter(id => known.has(id)), ...(old ? old.bookIds.filter(id => !known.has(id)) : [])])];
+    if (old) await ref.update({ name, bookIds });
+    else await ref.set({ name, bookIds, createdAt: Date.now() });
+    if (!old && !state.shelves.some(s => s.id === ref.id)) state.shelves.push({ id: ref.id, name, bookIds, createdAt: Date.now() });
+    if (old) { old.name = name; old.bookIds = bookIds; }
     $('#shelfSheet').hidden = true;
     toast(old ? 'Shelf saved' : `Created “${name}”`);
     setShelfView('shelves', ref.id);
@@ -2328,7 +2342,7 @@ async function saveBookShelves(bookId) {
 function renderBookShelves() {
   const list = sortedShelves();
   $('#bookShelves').innerHTML = list.map(s => `<button type="button" class="chip" data-shelfpick="${esc(s.id)}" aria-pressed="${state.bookShelfSel.includes(s.id)}">${esc(s.name)}</button>`).join('');
-  $('#bookShelvesHint').textContent = list.length ? 'Tap every shelf this book sits on. Leave all off to keep it loose.' : 'No shelves yet. Switch to Shelves on the Bestiary and tap + New shelf.';
+  $('#bookShelvesHint').textContent = list.length ? 'Tap every shelf this book sits on. Leave all off to keep it loose.' : 'No shelves yet. Tap + New shelf next to the All books / Shelves switch.';
 }
 function renderBookColors() {
   $('#bookColors').innerHTML = colorSwatches(state.bookColor, 'data-bcolor');
@@ -4741,6 +4755,7 @@ document.addEventListener('click', async ev => {
   if (t.dataset.book) { state.book = t.dataset.book; ls.set('pb-book', state.book); renderList(); $('#listScroll').scrollTop = 0; return; }
   if (t.dataset.shelfmode) { setShelfView(t.dataset.shelfmode, ''); return; }
   if (t.dataset.shelf) { setShelfView('shelves', t.dataset.shelf); return; }
+  if (t.dataset.shelfbook) { const id = t.dataset.shelfbook; state.shelfBookSel = state.shelfBookSel.includes(id) ? state.shelfBookSel.filter(x => x !== id) : [...state.shelfBookSel, id]; renderShelfBooks(); return; }
   if (t.dataset.shelfpick) { const id = t.dataset.shelfpick; state.bookShelfSel = state.bookShelfSel.includes(id) ? state.bookShelfSel.filter(x => x !== id) : [...state.bookShelfSel, id]; renderBookShelves(); return; }
   if (t.dataset.bk) { t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true')); return; }
   if (t.dataset.ppaste) { pastePlayerPic(t.dataset.ppaste, t); return; }
@@ -6550,12 +6565,12 @@ const PT = {
   "A–Z": "A–Z", "CR ↑": "ND ↑", "CR ↓": "ND ↓", "Newest": "Mais novos", "+ New": "+ Novo", "Filter by type": "Filtrar por tipo", "Import PDF": "Importar PDF",
   "All books": "Todos os livros", "Shelves": "Estantes", "+ New shelf": "+ Nova estante", "‹ Shelves": "‹ Estantes", "Edit shelf": "Editar estante",
   "New shelf": "Nova estante", "Shelf name": "Nome da estante", "My campaign": "Minha campanha", "Delete shelf": "Excluir estante",
-  "To put a book on this shelf, open the book and tap Edit book. A book can sit on several shelves.": "Para pôr um livro nesta estante, abra o livro e toque em Editar livro. Um livro pode ficar em várias estantes.",
+  "Books on this shelf": "Livros nesta estante", "Tap the books that go on this shelf. A book can sit on several shelves.": "Toque nos livros que vão nesta estante. Um livro pode ficar em várias estantes.", "No books yet. Make a book first, then put it on a shelf.": "Nenhum livro ainda. Crie um livro primeiro e depois coloque-o numa estante.",
   "Shelf saved": "Estante salva", "Shelves saved": "Estantes salvas", "Give the shelf a name.": "Dê um nome à estante.", "Empty": "Vazia",
   "Not connected, so the shelf can’t be saved right now.": "Sem conexão, então a estante não pode ser salva agora.",
-  "Nothing on this shelf yet. Open a book, tap Edit book and tick this shelf.": "Nada nesta estante ainda. Abra um livro, toque em Editar livro e marque esta estante.",
+  "Nothing on this shelf yet. Tap Edit shelf to pick its books.": "Nada nesta estante ainda. Toque em Editar estante para escolher os livros.",
   "Tap every shelf this book sits on. Leave all off to keep it loose.": "Toque em cada estante onde este livro fica. Deixe todas desmarcadas para ele ficar solto.",
-  "No shelves yet. Switch to Shelves on the Bestiary and tap + New shelf.": "Nenhuma estante ainda. Mude para Estantes no Bestiário e toque em + Nova estante.",
+  "No shelves yet. Tap + New shelf next to the All books / Shelves switch.": "Nenhuma estante ainda. Toque em + Nova estante ao lado do seletor Todos os livros / Estantes.",
   "Shelves this book is on": "Estantes deste livro", "Show": "Mostrar",
   "Stat block": "Ficha", "All monsters": "Todos os monstros", "+ New book": "+ Novo livro", "Edit book": "Editar livro", "New book": "Novo livro",
   "Title on the cover": "Título na capa", "Cover": "Capa", "Cover colour": "Cor da capa", "Two-tone": "Duas cores", "Delete book": "Excluir livro", "Book saved": "Livro salvo",
