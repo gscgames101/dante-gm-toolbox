@@ -972,6 +972,7 @@ button.cb-pic { cursor: zoom-in; }
             <button type="button" data-mtool="paint" aria-pressed="false" title="See-through brush to colour areas">Paint</button>
             <button type="button" data-mtool="text" aria-pressed="false" title="Tap the map to write text">Text</button>
             <button type="button" data-mtool="erase" aria-pressed="false" title="Tap a mark to delete it">Erase</button>
+            <button type="button" data-mtool="ruler" aria-pressed="false" title="Drag from one square to another to measure the distance in feet (needs a grid)">Ruler</button>
           </div>
           <div class="map-colors" id="mapColors" role="radiogroup" aria-label="Colour"></div>
           <label class="color-pick" title="Pick any colour"><input type="color" id="mapColorPick" value="#e2463a" aria-label="Pick any colour"></label>
@@ -1016,6 +1017,11 @@ button.cb-pic { cursor: zoom-in; }
               <button type="button" class="btn small" data-mtool="grid-fit" aria-pressed="false" title="Drag a box over one square of the map's own grid (zoom in for accuracy)">Fit to a square ▭</button>
               <label class="grid-num">Square <input type="number" id="gridSize" min="4" max="2000" step="0.1" inputmode="decimal"> px</label>
               <label class="grid-num">Squares across <input type="number" id="gridAcross" min="1" max="500" step="1" inputmode="numeric"></label>
+              <label class="grid-num">1 square = <input type="number" id="gridFt" min="1" max="1000" step="1" inputmode="numeric"> ft</label>
+              <span class="seg" role="group" aria-label="Diagonals">
+                <button type="button" data-griddiag="5" title="Every diagonal square counts as one square (the usual 5e rule)">Diagonal = 1</button>
+                <button type="button" data-griddiag="510" title="Diagonal squares alternate between one and two squares (5 ft, then 10 ft)">Diagonal 1/2</button>
+              </span>
               <span class="seg" role="group" aria-label="Move the grid">
                 <button type="button" data-gridnudge="x,-1" title="Move the grid left">←</button><button type="button" data-gridnudge="x,1" title="Move the grid right">→</button><button type="button" data-gridnudge="y,-1" title="Move the grid up">↑</button><button type="button" data-gridnudge="y,1" title="Move the grid down">↓</button>
               </span>
@@ -1828,7 +1834,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-222613';
+const APP_BUILD = '20261209-224419';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4827,7 +4833,13 @@ document.addEventListener('click', async ev => {
   if (t.dataset.tokedit) { openTokDlg(tokLib(t.dataset.tokedit)); return; }
   if (t.dataset.tokpick) { placeToken(t.dataset.tokpick); return; }
   if (t.dataset.tokrim && state.tokEd) { state.tokEd.rim = t.dataset.tokrim; renderTokDlg(); return; }
-  if (t.dataset.mtool) { if (dmViewer) dmViewer.tool.cancelPoly(); state.mapTool = t.dataset.mtool; renderMapWork(); return; }
+  if (t.dataset.mtool) {
+    if (dmViewer) dmViewer.tool.cancelPoly();
+    state.mapTool = t.dataset.mtool; state.ruler = null;
+    if (state.mapTool === 'ruler') { const m = curMap(); toast(m && m.grid ? 'Drag from one square to another to measure.' : 'The ruler needs a grid. Tap Grid or Adjust grid first.'); }
+    renderMapWork(); return;
+  }
+  if (t.dataset.griddiag) { changeGrid(g => ({ ...g, diag: t.dataset.griddiag })); return; }
   if (t.dataset.msize) { state.mapSize = t.dataset.msize; renderMapWork(); return; }
   if (t.dataset.mvis) { state.mapVis = t.dataset.mvis; renderMapWork(); return; }
   if (t.dataset.gridnudge) { const [k, d] = t.dataset.gridnudge.split(','); changeGrid(g => ({ ...g, [k]: Math.max(k === 's' ? 4 : -1e9, g[k] + +d) })); return; }
@@ -5290,9 +5302,29 @@ function cleanGrid(g) {
   if (!g || typeof g !== 'object' || !(+g.s >= 4)) return null;
   const s = Math.min(2000, Math.round(+g.s * 100) / 100), mod = v => { v = Math.round((+v || 0) * 100) / 100 % s; return v < 0 ? v + s : v; };
   return { on: !!g.on, snap: g.snap !== false, s, x: mod(g.x), y: mod(g.y),
-    c: /^#[0-9a-f]{6}$/i.test(g.c) ? g.c : '#000000', o: Math.min(1, Math.max(0.05, Number.isFinite(+g.o) ? +g.o : 0.35)) };
+    c: /^#[0-9a-f]{6}$/i.test(g.c) ? g.c : '#000000', o: Math.min(1, Math.max(0.05, Number.isFinite(+g.o) ? +g.o : 0.35)),
+    ft: Math.min(1000, Math.max(1, Math.round(+g.ft) || 5)), diag: g.diag === '510' ? '510' : '5' };
 }
-const defaultGrid = m => ({ on: true, snap: true, s: Math.max(4, Math.round(Math.max(m.w || 1000, m.h || 1000) / 30)), x: 0, y: 0, c: '#000000', o: 0.35 });
+const defaultGrid = m => ({ on: true, snap: true, s: Math.max(4, Math.round(Math.max(m.w || 1000, m.h || 1000) / 30)), x: 0, y: 0, c: '#000000', o: 0.35, ft: 5, diag: '5' });
+/* Ruler: state.ruler = {a, b}, two square centres (map pixels). Distance in squares, then feet:
+   "Diagonal = 1" counts the longer side (5e default); "Diagonal 1/2" adds one extra square for every second diagonal. */
+const cellCentre = (g, p) => ({ x: g.x + (Math.floor((p.x - g.x) / g.s) + 0.5) * g.s, y: g.y + (Math.floor((p.y - g.y) / g.s) + 0.5) * g.s });
+function rulerFeet(g, a, b) {
+  const dx = Math.abs(Math.round((b.x - a.x) / g.s)), dy = Math.abs(Math.round((b.y - a.y) / g.s));
+  const hi = Math.max(dx, dy), lo = Math.min(dx, dy);
+  return (g.diag === '510' ? hi + Math.floor(lo / 2) : hi) * g.ft;
+}
+function rulerSvg(m) {
+  const g = m.grid, r = state.ruler; if (!g || !r || !r.b) return '';
+  const k = 1 / (dmViewer ? dmViewer.s : 1), ft = rulerFeet(g, r.a, r.b);
+  const sq = p => `<rect x="${p.x - g.s / 2}" y="${p.y - g.s / 2}" width="${g.s}" height="${g.s}" fill="#f2c53d40" stroke="#f2c53d" stroke-width="${2 * k}"/>`;
+  const fs = 18 * k, lx = r.b.x + 14 * k, ly = r.b.y - 14 * k;
+  return sq(r.a) + (r.a.x !== r.b.x || r.a.y !== r.b.y ? sq(r.b) : '')
+    + `<line x1="${r.a.x}" y1="${r.a.y}" x2="${r.b.x}" y2="${r.b.y}" stroke="#000" stroke-width="${5 * k}" stroke-linecap="round"/>`
+    + `<line x1="${r.a.x}" y1="${r.a.y}" x2="${r.b.x}" y2="${r.b.y}" stroke="#f2c53d" stroke-width="${3 * k}" stroke-linecap="round" stroke-dasharray="${8 * k} ${5 * k}"/>`
+    + `<circle cx="${r.a.x}" cy="${r.a.y}" r="${4 * k}" fill="#f2c53d" stroke="#000" stroke-width="${1.5 * k}"/><circle cx="${r.b.x}" cy="${r.b.y}" r="${4 * k}" fill="#f2c53d" stroke="#000" stroke-width="${1.5 * k}"/>`
+    + `<text x="${lx}" y="${ly}" font-size="${fs}" fill="#fff" stroke="#000" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="700" font-family="Alegreya Sans, sans-serif">${ft} ${LANG === 'pt' ? 'pés' : 'ft'}</text>`;
+}
 function gridSvg(m, id, force) {
   const g = m.grid; if (!g || !(g.on || force)) return '';
   const W = m.w || 1000, H = m.h || 1000, sw = Math.max(1, g.s / 40).toFixed(2);
@@ -5622,7 +5654,7 @@ function hitMark(m, marks, pt, scale) {
 function drawDmMarks(extra, fogPreview) {
   const m = curMap(); if (!m) return;
   // The DM sees fog as a shade under their marks (so marks stay editable); fogPreview = fog with the step being drawn.
-  $('#mapSvg').innerHTML = gridSvg(m, 'dm', state.gridAdjust) + fogSvg(fogPreview ? { ...m, fog: fogPreview } : m, true, 'dm') + marksSvg(m, m.marks, true) + (extra || '');
+  $('#mapSvg').innerHTML = gridSvg(m, 'dm', state.gridAdjust) + fogSvg(fogPreview ? { ...m, fog: fogPreview } : m, true, 'dm') + marksSvg(m, m.marks, true) + (extra || '') + (state.mapTool === 'ruler' ? rulerSvg(m) : '');
 }
 
 /* --- the DM's workspace --- */
@@ -5672,7 +5704,7 @@ function renderMapWork() {
   drawDmTokens();
 }
 function openMap(id) {
-  if (state.mapId !== id) { state.mapUndo = []; state.selTok = null; }
+  if (state.mapId !== id) { state.mapUndo = []; state.selTok = null; state.ruler = null; }
   state.mapId = id;
   $('#mapsView').dataset.mview = 'map';
   renderMaps();
@@ -5753,6 +5785,10 @@ function dmTool() {
       if (state.mapTool === 'move') return false;
       const pt = dmViewer.toImage(e); start = pt;
       if (state.mapTool === 'grid-fit') { fitBox = rectOf(pt, pt); return true; }
+      if (state.mapTool === 'ruler') {
+        if (!m.grid) { toast('The ruler needs a grid. Tap Grid or Adjust grid first.'); return false; }
+        const c = cellCentre(m.grid, pt); state.ruler = { a: c, b: c, on: true }; drawDmMarks(); return true;
+      }
       if (isPolyTool(state.mapTool)) {
         if (!m.fog || !m.fog.on) { toast('Turn fog on first.'); return false; }
         return true;  // the corner is placed on release (a drag pans nothing and adds nothing)
@@ -5776,6 +5812,12 @@ function dmTool() {
       return true;
     },
     move(e) {
+      if (state.ruler && state.ruler.on) {
+        const m = curMap(); if (!m || !m.grid) return;
+        const c = cellCentre(m.grid, dmViewer.toImage(e));
+        if (c.x !== state.ruler.b.x || c.y !== state.ruler.b.y) { state.ruler.b = c; drawDmMarks(); }
+        return;
+      }
       if (fitBox) {
         fitBox = rectOf(start, dmViewer.toImage(e));
         const dash = 6 / dmViewer.s;
@@ -5823,6 +5865,7 @@ function dmTool() {
         drawDmTokens();
         return;
       }
+      if (state.ruler && state.ruler.on) { state.ruler.on = false; return; }  // the measurement stays until the next one
       const pt = dmViewer.toImage(e);
       if (fitBox) {
         const b = rectOf(start, pt); fitBox = null;
@@ -5869,7 +5912,7 @@ function dmTool() {
           s: Math.max(4, Math.round(24 * mapBase(m) * sizeK() / Math.max(1, dmViewer.s / dmViewer.fitS))), t: '', n: '' }, true);
       }
     },
-    cancel() { stroke = null; fogOp = null; fitBox = null; if (tokDrag) { tokDrag = null; drawDmTokens(); } if (poly) drawPoly(); else drawDmMarks(); }
+    cancel() { stroke = null; fogOp = null; fitBox = null; if (state.ruler) state.ruler.on = false; if (tokDrag) { tokDrag = null; drawDmTokens(); } if (poly) drawPoly(); else drawDmMarks(); }
   };
 }
 /* Tapping a pin or a text with the Move tool opens it for editing. */
@@ -6144,6 +6187,8 @@ function renderGridTools(m) {
   if (document.activeElement !== $('#gridSize')) $('#gridSize').value = g.s;
   if (document.activeElement !== $('#gridAcross')) $('#gridAcross').value = Math.round((m.w || 1000) / g.s * 10) / 10;
   if (document.activeElement !== $('#gridOpacity')) $('#gridOpacity').value = g.o;
+  if (document.activeElement !== $('#gridFt')) $('#gridFt').value = g.ft;
+  document.querySelectorAll('[data-griddiag]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.griddiag === g.diag)));
   $('#gridColors').innerHTML = GRID_COLORS.map(c => `<button type="button" role="radio" data-gridcolor="${c}" aria-checked="${g.c === c}" aria-label="${c}" style="--sw:${c}"></button>`).join('');
 }
 function gridAction(act) {
@@ -6176,6 +6221,7 @@ $('#gridSize').addEventListener('change', e => { const v = +e.target.value; if (
 $('#gridAcross').addEventListener('change', e => { const n = +e.target.value, m = curMap(); if (m && n >= 1) changeGrid(g => ({ ...g, s: (m.w || 1000) / n })); else renderGridTools(m); });
 $('#gridOpacity').addEventListener('input', e => changeGrid(g => ({ ...g, o: +e.target.value }), true));
 $('#gridOpacity').addEventListener('change', () => changeGrid(g => g));
+$('#gridFt').addEventListener('change', e => { const v = Math.round(+e.target.value); if (v >= 1) changeGrid(g => ({ ...g, ft: v })); else renderGridTools(curMap()); });
 
 /* --- the Tokens tab --- */
 const tokAv = t => `<span class="tok-av" style="--rim:${t.rim}">${isAssetId(t.image) ? `<img src="${imgSrc(t.thumb || t.image)}" alt="" loading="lazy" decoding="async">` : esc((t.name || '?')[0].toUpperCase())}</span>`;
@@ -6872,7 +6918,13 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Remove grid": "Remover grade", "Squares": "Quadrados", "Grid colour": "Cor da grade",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "1 square =": "1 quadrado =", "ft": "pés", "Diagonals": "Diagonais",
+  "Diagonal = 1": "Diagonal = 1", "Diagonal 1/2": "Diagonal 1/2",
+  "Drag from one square to another to measure the distance in feet (needs a grid)": "Arraste de um quadrado a outro para medir a distância em pés (precisa de grade)",
+  "Every diagonal square counts as one square (the usual 5e rule)": "Cada quadrado na diagonal conta como um (a regra comum da 5e)",
+  "Diagonal squares alternate between one and two squares (5 ft, then 10 ft)": "Os quadrados na diagonal alternam entre um e dois (1,5 m, depois 3 m)",
+  "Drag from one square to another to measure.": "Arraste de um quadrado a outro para medir.",
+  "The ruler needs a grid. Tap Grid or Adjust grid first.": "A régua precisa de uma grade. Toque em Grade ou Ajustar grade primeiro.", "Remove grid": "Remover grade", "Squares": "Quadrados", "Grid colour": "Cor da grade",
   "Move the grid": "Mover a grade", "Square size": "Tamanho do quadrado", "Grid line strength": "Intensidade das linhas",
   "Move the grid left": "Mover a grade para a esquerda", "Move the grid right": "Mover a grade para a direita", "Move the grid up": "Mover a grade para cima", "Move the grid down": "Mover a grade para baixo",
   "Smaller squares": "Quadrados menores", "Bigger squares": "Quadrados maiores",
