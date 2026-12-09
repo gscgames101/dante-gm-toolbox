@@ -763,6 +763,16 @@ button.cb-pic { cursor: zoom-in; }
 .fog-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .fog-tools[hidden] { display: none; }
 #fogToggle[aria-pressed="true"], #mapSyncBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* Grid row: show/hide the grid layer, snapping, and lining it up with a grid drawn on the map */
+.grid-row { flex-basis: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grid-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.grid-tools[hidden] { display: none; }
+.grid-num { display: inline-flex; align-items: center; gap: 5px; font-size: .85rem; color: var(--muted); }
+.grid-num input { width: 74px; }
+.grid-colors { display: inline-flex; gap: 5px; }
+.grid-colors button { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--sw); box-shadow: 0 0 0 1px var(--line); }
+.grid-colors button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
+#gridToggle[aria-pressed="true"], #gridSnap[aria-pressed="true"], #gridAdjustBtn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .map-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 4px 10px; border-bottom: 1px solid var(--line); }
 .map-colors { display: flex; gap: 5px; flex-wrap: wrap; }
 .map-colors button { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--sw); box-shadow: 0 0 0 1px var(--line); }
@@ -980,7 +990,7 @@ button.cb-pic { cursor: zoom-in; }
           <button type="button" class="btn small" data-act="map-add-token" title="Put a token on the map (drag it with the Move tool)">+ Token</button>
           <div class="tok-bar" id="tokBar" hidden>
             <span class="tok-bar-nm" id="tokBarName"></span>
-            <label class="tok-size">Size <input type="range" id="tokSize" min="1" max="40" step="0.5" aria-label="Token size"></label>
+            <label class="tok-size"><span id="tokSizeLbl">Size</span> <input type="range" id="tokSize" min="1" max="40" step="0.5" aria-label="Token size"> <span id="tokSizeVal"></span></label>
             <button type="button" class="btn small ghost danger" data-act="tok-remove">Remove from map</button>
           </div>
           <div class="fog-row" id="fogRow">
@@ -996,6 +1006,26 @@ button.cb-pic { cursor: zoom-in; }
               </span>
               <button type="button" class="btn small ghost" data-act="fog-reveal-all">Reveal all</button>
               <button type="button" class="btn small ghost" data-act="fog-hide-all">Hide all</button>
+            </span>
+          </div>
+          <div class="grid-row" id="gridRow">
+            <button type="button" class="btn small" data-act="grid-toggle" id="gridToggle" aria-pressed="false" title="Show or hide the grid lines. For a map with its own grid drawn on it, line the grid up and keep it hidden: tokens still snap.">Grid: off</button>
+            <button type="button" class="btn small" data-act="grid-snap" id="gridSnap" aria-pressed="false" title="Tokens snap to the squares (hold Alt while dragging to place one freely)" hidden>Snap: off</button>
+            <button type="button" class="btn small ghost" data-act="grid-adjust" id="gridAdjustBtn" aria-expanded="false" title="Set the square size and line the grid up with the map">Adjust grid</button>
+            <span class="grid-tools" id="gridTools" hidden>
+              <button type="button" class="btn small" data-mtool="grid-fit" aria-pressed="false" title="Drag a box over one square of the map's own grid (zoom in for accuracy)">Fit to a square ▭</button>
+              <label class="grid-num">Square <input type="number" id="gridSize" min="4" max="2000" step="0.1" inputmode="decimal"> px</label>
+              <label class="grid-num">Squares across <input type="number" id="gridAcross" min="1" max="500" step="1" inputmode="numeric"></label>
+              <span class="seg" role="group" aria-label="Move the grid">
+                <button type="button" data-gridnudge="x,-1" title="Move the grid left">←</button><button type="button" data-gridnudge="x,1" title="Move the grid right">→</button><button type="button" data-gridnudge="y,-1" title="Move the grid up">↑</button><button type="button" data-gridnudge="y,1" title="Move the grid down">↓</button>
+              </span>
+              <span class="seg" role="group" aria-label="Square size">
+                <button type="button" data-gridnudge="s,-0.1" title="Smaller squares">−</button><button type="button" data-gridnudge="s,0.1" title="Bigger squares">+</button>
+              </span>
+              <span class="grid-colors" id="gridColors" role="radiogroup" aria-label="Grid colour"></span>
+              <label class="tok-size">Lines <input type="range" id="gridOpacity" min="0.05" max="1" step="0.05" aria-label="Grid line strength"></label>
+              <button type="button" class="btn small ghost" data-act="grid-snap-all" title="Fit every token on this map to whole squares and snap it">Snap all tokens</button>
+              <button type="button" class="btn small ghost danger" data-act="grid-remove" title="Remove the grid from this map">Remove grid</button>
             </span>
           </div>
         </div>
@@ -1798,7 +1828,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-220130';
+const APP_BUILD = '20261209-222613';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -3909,7 +3939,7 @@ async function mergeFromFile(monsters, books, groups, assets, mapFolders = [], m
       ...mapFolders.map(({ id, ...f }) => () => db.collection('mapFolders').doc(id).set({ name: f.name, color: f.color, createdAt: f.createdAt || Date.now() })),
       ...maps.filter(m => fix(m.image)).map(({ id, ...m }) => () => db.collection('maps').doc(id).set({
         name: str(m.name) || 'Map', folderId: m.folderId || null, image: fix(m.image), thumb: fix(m.thumb) || '',
-        w: num(m.w, 1000), h: num(m.h, 1000), marks: cleanMarks(m.marks), fog: cleanFog(m.fog), tokens: cleanToks(m.tokens), createdAt: m.createdAt || Date.now() })),
+        w: num(m.w, 1000), h: num(m.h, 1000), marks: cleanMarks(m.marks), fog: cleanFog(m.fog), tokens: cleanToks(m.tokens), grid: cleanGrid(m.grid), createdAt: m.createdAt || Date.now() })),
       ...heroes.map(h => () => { const { id, ...rest } = cleanHero({ ...h, image: fix(h.image), thumb: fix(h.thumb) }); return db.collection('heroes').doc(h.id).set(rest); }),
       ...tokens.map(t => () => { const c = cleanTokLib({ ...t, image: fix(t.image), thumb: fix(t.thumb) }); const { id, ...rest } = c; return db.collection('tokens').doc(t.id).set(rest); })
     ];
@@ -3949,7 +3979,7 @@ function replaceFromFile(monsters, books, groups, assets, mapFolders = [], maps 
       mirror('shelves', shelves, state.shelves, ({ id, ...x }) => ({ name: x.name, bookIds: x.bookIds, createdAt: x.createdAt || Date.now() }));
       mirror('mapFolders', mapFolders, state.mapFolders, ({ id, ...f }) => ({ name: f.name, color: f.color, createdAt: f.createdAt || Date.now() }));
       mirror('maps', maps, state.maps, ({ id, ...m }) => ({ name: str(m.name) || 'Map', folderId: m.folderId || null, image: m.image, thumb: m.thumb || '',
-        w: num(m.w, 1000), h: num(m.h, 1000), marks: cleanMarks(m.marks), fog: cleanFog(m.fog), tokens: cleanToks(m.tokens), createdAt: m.createdAt || Date.now() }));
+        w: num(m.w, 1000), h: num(m.h, 1000), marks: cleanMarks(m.marks), fog: cleanFog(m.fog), tokens: cleanToks(m.tokens), grid: cleanGrid(m.grid), createdAt: m.createdAt || Date.now() }));
       mirror('tokens', tokens, state.tokens, t => { const { id, ...rest } = cleanTokLib(t); return rest; });
       mirror('heroes', heroes, state.heroes, h => { const { id, ...rest } = cleanHero(h); return rest; });
       for (let i = 0; i < ops.length; i += 100) {  // map documents can be large, so smaller batches
@@ -4800,6 +4830,8 @@ document.addEventListener('click', async ev => {
   if (t.dataset.mtool) { if (dmViewer) dmViewer.tool.cancelPoly(); state.mapTool = t.dataset.mtool; renderMapWork(); return; }
   if (t.dataset.msize) { state.mapSize = t.dataset.msize; renderMapWork(); return; }
   if (t.dataset.mvis) { state.mapVis = t.dataset.mvis; renderMapWork(); return; }
+  if (t.dataset.gridnudge) { const [k, d] = t.dataset.gridnudge.split(','); changeGrid(g => ({ ...g, [k]: Math.max(k === 's' ? 4 : -1e9, g[k] + +d) })); return; }
+  if (t.dataset.gridcolor) { changeGrid(g => ({ ...g, c: t.dataset.gridcolor })); return; }
   if (t.dataset.mcolor) { state.mapColor = t.dataset.mcolor; $('#mapColorPick').value = t.dataset.mcolor; renderMapWork(); return; }
   if (t.dataset.fcolor) { state.folderColor = t.dataset.fcolor; renderFolderColors(); return; }
   if (t.dataset.markvis) { state.markVis = t.dataset.markvis; document.querySelectorAll('[data-markvis]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.markvis === state.markVis))); return; }
@@ -4920,6 +4952,7 @@ document.addEventListener('click', async ev => {
     case 'fog-reveal-all': changeFog(f => ({ on: true, ops: [{ r: 1, k: 'rect', x: 0, y: 0, w: (curMap() || {}).w || 1000, h: (curMap() || {}).h || 1000 }] })); break;
     case 'fog-hide-all': changeFog(() => ({ on: true, ops: [] })); break;
     case 'map-fit': if (dmViewer) dmViewer.fit(); break;
+    case 'grid-toggle': case 'grid-snap': case 'grid-adjust': case 'grid-remove': case 'grid-snap-all': gridAction(t.dataset.act); break;
     case 'mark-cancel': $('#markSheet').hidden = true; state.markEditing = null; break;
     case 'mark-delete': {
       const ed = state.markEditing; $('#markSheet').hidden = true; state.markEditing = null;
@@ -5249,6 +5282,37 @@ const cleanFog = f => f && typeof f === 'object'
   ? { on: !!f.on, ops: (Array.isArray(f.ops) ? f.ops : []).filter(o => o && (o.k === 'rect' ? [o.x, o.y, o.w, o.h].every(Number.isFinite)
       : (o.k === 'line' && Array.isArray(o.p) && o.p.length >= 2) || (o.k === 'poly' && Array.isArray(o.p) && o.p.length >= 6))) }
   : null;
+/* Grid: map.grid = {on, snap, s, x, y, c, o}. s = one square in map pixels; x, y = where a grid line crosses (0..s);
+   on = draw the lines (the DM's and players' screens); snap = tokens snap to squares. A map can keep a grid hidden
+   (on: false) when its picture already has one drawn: tokens still snap to it. */
+const GRID_COLORS = ['#000000', '#ffffff', '#e2463a', '#3a7be2', '#f2c53d'];
+function cleanGrid(g) {
+  if (!g || typeof g !== 'object' || !(+g.s >= 4)) return null;
+  const s = Math.min(2000, Math.round(+g.s * 100) / 100), mod = v => { v = Math.round((+v || 0) * 100) / 100 % s; return v < 0 ? v + s : v; };
+  return { on: !!g.on, snap: g.snap !== false, s, x: mod(g.x), y: mod(g.y),
+    c: /^#[0-9a-f]{6}$/i.test(g.c) ? g.c : '#000000', o: Math.min(1, Math.max(0.05, Number.isFinite(+g.o) ? +g.o : 0.35)) };
+}
+const defaultGrid = m => ({ on: true, snap: true, s: Math.max(4, Math.round(Math.max(m.w || 1000, m.h || 1000) / 30)), x: 0, y: 0, c: '#000000', o: 0.35 });
+function gridSvg(m, id, force) {
+  const g = m.grid; if (!g || !(g.on || force)) return '';
+  const W = m.w || 1000, H = m.h || 1000, sw = Math.max(1, g.s / 40).toFixed(2);
+  return `<defs><pattern id="grid-${id}" patternUnits="userSpaceOnUse" x="${g.x}" y="${g.y}" width="${g.s}" height="${g.s}"><path d="M ${g.s} 0 L 0 0 0 ${g.s}" fill="none" stroke="${g.c}" stroke-width="${sw}"/></pattern></defs>`
+    + `<rect width="${W}" height="${H}" fill="url(#grid-${id})" opacity="${g.o}"${!g.on ? ' stroke-dasharray="4 4"' : ''} pointer-events="none"/>`;
+}
+// Move a token onto the grid: tokens an odd number of squares wide sit in a square, even ones on a corner.
+function snapTok(m, t) {
+  const g = m.grid; if (!g || !g.snap) return;
+  const n = Math.max(1, Math.round(t.s / g.s)), half = n % 2 ? 0.5 : 0;
+  const f = (v, o) => o + (Math.round((v - o) / g.s - half) + half) * g.s;
+  t.x = Math.round(f(t.x, g.x)); t.y = Math.round(f(t.y, g.y));
+}
+// How many squares a placed token should cover: from its linked monster's size, else 1.
+const SIZE_SQUARES = { Tiny: 0.5, Small: 1, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4 };
+function tokSquares(tid) {
+  const L = tokLib(tid), c = L && L.link ? encFind(L.link) : null;
+  const mon = c && c.kind === 'monster' ? state.monsters.find(x => x.id === c.monsterId) : null;
+  return (mon && SIZE_SQUARES[mon.size]) || 1;
+}
 function fogSvg(m, dm, id) {
   const f = m.fog; if (!f || !f.on) return '';
   const W = m.w || 1000, H = m.h || 1000;
@@ -5558,7 +5622,7 @@ function hitMark(m, marks, pt, scale) {
 function drawDmMarks(extra, fogPreview) {
   const m = curMap(); if (!m) return;
   // The DM sees fog as a shade under their marks (so marks stay editable); fogPreview = fog with the step being drawn.
-  $('#mapSvg').innerHTML = fogSvg(fogPreview ? { ...m, fog: fogPreview } : m, true, 'dm') + marksSvg(m, m.marks, true) + (extra || '');
+  $('#mapSvg').innerHTML = gridSvg(m, 'dm', state.gridAdjust) + fogSvg(fogPreview ? { ...m, fog: fogPreview } : m, true, 'dm') + marksSvg(m, m.marks, true) + (extra || '');
 }
 
 /* --- the DM's workspace --- */
@@ -5582,6 +5646,7 @@ function renderMapWork() {
   $('#fogToggle').setAttribute('aria-pressed', String(fogOn));
   $('#fogToggle').textContent = fogOn ? 'Fog: on' : 'Fog: off';
   $('#fogTools').hidden = !fogOn;
+  renderGridTools(m);
   document.querySelectorAll('[data-mtool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mtool === state.mapTool)));
   $('#mapStage').classList.toggle('drawing', state.mapTool !== 'move');
   if (!dmViewer) {
@@ -5614,7 +5679,7 @@ function openMap(id) {
   requestAnimationFrame(() => dmViewer && dmViewer.fit());
 }
 /* Change the current map's marks (with undo), save shortly after, and update the players if it's on their screen. */
-const mapSnap = m => JSON.stringify({ marks: m.marks, fog: m.fog || null, tokens: m.tokens || [] });  // one undo step (marks, fog, tokens)
+const mapSnap = m => JSON.stringify({ marks: m.marks, fog: m.fog || null, tokens: m.tokens || [], grid: m.grid || null });  // one undo step (marks, fog, tokens, grid)
 function pushMapUndo(m) { state.mapUndo.push(mapSnap(m)); if (state.mapUndo.length > 60) state.mapUndo.shift(); }
 function changeMarks(fn) {
   const m = curMap(); if (!m || !state.canWrite) return;
@@ -5634,7 +5699,7 @@ function changeFog(fn) {
 function saveMarksSoon(m) {
   mapDirtyId = m.id; clearTimeout(mapSaveT);
   mapSaveT = setTimeout(async () => {
-    try { await state.db.collection('maps').doc(m.id).update({ marks: m.marks, fog: m.fog || null, tokens: m.tokens || [], updatedAt: Date.now() }); }
+    try { await state.db.collection('maps').doc(m.id).update({ marks: m.marks, fog: m.fog || null, tokens: m.tokens || [], grid: m.grid || null, updatedAt: Date.now() }); }
     catch { toast('Couldn’t save the map marks. They’re still here; they’ll save with the next change.'); }
     finally { if (mapDirtyId === m.id) mapDirtyId = null; }
   }, 500);
@@ -5643,13 +5708,13 @@ function saveMarksSoon(m) {
 function undoMarks() {
   const m = curMap(); if (!m || !state.mapUndo.length) return;
   const o = JSON.parse(state.mapUndo.pop());
-  if (Array.isArray(o)) m.marks = o; else { m.marks = o.marks; m.fog = o.fog; m.tokens = o.tokens || []; }
+  if (Array.isArray(o)) m.marks = o; else { m.marks = o.marks; m.fog = o.fog; m.tokens = o.tokens || []; if ('grid' in o) m.grid = o.grid; }
   renderMapWork(); $('#mapUndo').disabled = !state.mapUndo.length;
   saveMarksSoon(m);
 }
 const newMarkId = () => Math.random().toString(36).slice(2, 10);
 function dmTool() {
-  let stroke = null, start = null, fogOp = null, poly = null, hoverPt = null, tokDrag = null;
+  let stroke = null, start = null, fogOp = null, poly = null, hoverPt = null, tokDrag = null, fitBox = null;
   const sizeK = () => ({ s: 1, m: 2, l: 4 })[state.mapSize];
   const isFogTool = t => /^(reveal|hide)-(rect|brush)$/.test(t);
   const isPolyTool = t => /^(reveal|hide)-poly$/.test(t);
@@ -5687,6 +5752,7 @@ function dmTool() {
       }
       if (state.mapTool === 'move') return false;
       const pt = dmViewer.toImage(e); start = pt;
+      if (state.mapTool === 'grid-fit') { fitBox = rectOf(pt, pt); return true; }
       if (isPolyTool(state.mapTool)) {
         if (!m.fog || !m.fog.on) { toast('Turn fog on first.'); return false; }
         return true;  // the corner is placed on release (a drag pans nothing and adds nothing)
@@ -5710,12 +5776,19 @@ function dmTool() {
       return true;
     },
     move(e) {
+      if (fitBox) {
+        fitBox = rectOf(start, dmViewer.toImage(e));
+        const dash = 6 / dmViewer.s;
+        drawDmMarks(`<rect x="${fitBox.x}" y="${fitBox.y}" width="${fitBox.w}" height="${fitBox.h}" fill="#3a7be233" stroke="#fff" stroke-width="${2 / dmViewer.s}" stroke-dasharray="${dash} ${dash}"/>`);
+        return;
+      }
       if (tokDrag) {
         const d = tokDrag, m = curMap(); if (!m) return;
         if (!d.moved && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 4) return;
         d.moved = true;
         const pt = dmViewer.toImage(e), W = m.w || 1000, H = m.h || 1000;
         d.t.x = Math.round(Math.min(W, Math.max(0, pt.x - d.dx))); d.t.y = Math.round(Math.min(H, Math.max(0, pt.y - d.dy)));
+        if (!e.altKey) snapTok(m, d.t);
         const el = $('#mapToks').querySelector(`[data-tok="${d.t.id}"]`);
         if (el) { el.style.left = (d.t.x - d.t.s / 2) + 'px'; el.style.top = (d.t.y - d.t.s / 2) + 'px'; }
         return;
@@ -5751,6 +5824,14 @@ function dmTool() {
         return;
       }
       const pt = dmViewer.toImage(e);
+      if (fitBox) {
+        const b = rectOf(start, pt); fitBox = null;
+        if (b.w * dmViewer.s < 6 || b.h * dmViewer.s < 6) { drawDmMarks(); toast('Drag a box over one square of the map’s grid.'); return; }
+        const sz = (b.w + b.h) / 2;
+        changeGrid(g => ({ ...g, s: sz, x: b.x, y: b.y }));
+        toast('Grid lined up. Use the arrows and − + to fine-tune.');
+        return;
+      }
       if (isPolyTool(state.mapTool)) {
         const s = dmViewer.s;
         if (Math.hypot(pt.x - start.x, pt.y - start.y) * s > 8) return;  // dragged, not a click
@@ -5788,7 +5869,7 @@ function dmTool() {
           s: Math.max(4, Math.round(24 * mapBase(m) * sizeK() / Math.max(1, dmViewer.s / dmViewer.fitS))), t: '', n: '' }, true);
       }
     },
-    cancel() { stroke = null; fogOp = null; if (tokDrag) { tokDrag = null; drawDmTokens(); } if (poly) drawPoly(); else drawDmMarks(); }
+    cancel() { stroke = null; fogOp = null; fitBox = null; if (tokDrag) { tokDrag = null; drawDmTokens(); } if (poly) drawPoly(); else drawDmMarks(); }
   };
 }
 /* Tapping a pin or a text with the Move tool opens it for editing. */
@@ -5857,6 +5938,7 @@ function publicMap() {
   }
   return { id: m.id, name: m.name, image: m.image, w: m.w, h: m.h, marks: m.marks.filter(k => k.vis !== 'dm'),
     fog: m.fog && m.fog.on ? m.fog : null,
+    grid: m.grid && m.grid.on ? m.grid : null,
     lang: LANG,
     // tokens: not ones linked to a hidden monster, and not ones under fog
     tokens: resolveTokens(m).filter(t => !t.hidden && !isFogged(m, t)).map(({ hidden, ...t }) => t),
@@ -5941,7 +6023,7 @@ function renderPvTab() {
     };
   }
   loadMapInto(pvViewer, $('#pvMapImg'), $('#pvSvg'), m);
-  $('#pvSvg').innerHTML = marksSvg(m, m.marks || [], false) + fogSvg(m, false, 'pv');  // fog on top: it hides marks too
+  $('#pvSvg').innerHTML = gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false) + fogSvg(m, false, 'pv');  // fog on top: it hides marks too
   $('#pvToks').innerHTML = tokensHtml(m.tokens || [], { turn: state.pvTurnId });
   // Following the DM's view ("Sync view") or, if not, keep fitting the map until the player zooms in.
   pvViewer.follow = m.view && m.view.vw ? m.view : null;
@@ -5984,7 +6066,12 @@ function drawDmTokens() {
   $('#tokBar').hidden = !(t && L && state.canWrite);
   if (t && L) {
     $('#tokBarName').textContent = L.name;
-    if (document.activeElement !== $('#tokSize')) $('#tokSize').value = (t.s / Math.min(m.w || 1000, m.h || 1000) * 100).toFixed(1);
+    const g = m.grid, sl = $('#tokSize');
+    // With a grid the slider counts squares (½ to 10); without one it's a share of the map.
+    if (g) { sl.min = 0.5; sl.max = 10; sl.step = 0.5; } else { sl.min = 1; sl.max = 40; sl.step = 0.5; }
+    $('#tokSizeLbl').textContent = g ? 'Squares' : 'Size';
+    if (document.activeElement !== sl) sl.value = g ? Math.max(0.5, Math.round(t.s / g.s * 2) / 2) : (t.s / Math.min(m.w || 1000, m.h || 1000) * 100).toFixed(1);
+    $('#tokSizeVal').textContent = g ? String(+sl.value).replace('.5', '½').replace(/^0½$/, '½') : '';
   }
 }
 function changeTokens(fn) {
@@ -5997,11 +6084,12 @@ function changeTokens(fn) {
 function placeToken(tid) {
   const m = curMap(); if (!m || !dmViewer) return;
   const W = m.w || 1000, H = m.h || 1000, r = $('#mapStage').getBoundingClientRect(), v = dmViewer;
-  const s = Math.round(Math.min(W, H) * 0.05), n = (m.tokens || []).length % 6;
+  const s = m.grid ? Math.max(4, Math.round(tokSquares(tid) * m.grid.s)) : Math.round(Math.min(W, H) * 0.05), n = (m.tokens || []).length % 6;
   // in the middle of what's on screen, nudged so several in a row don't stack exactly
   const x = Math.min(W - s / 2, Math.max(s / 2, (r.width / 2 - v.x) / v.s + (n - 2.5) * s * 0.6));
   const y = Math.min(H - s / 2, Math.max(s / 2, (r.height / 2 - v.y) / v.s));
   const t = { id: newMarkId(), tid, x: Math.round(x), y: Math.round(y), s };
+  snapTok(m, t);
   $('#tokPickSheet').hidden = true;
   state.selTok = t.id; state.mapTool = 'move';
   changeTokens(list => [...list, t]);
@@ -6019,7 +6107,8 @@ let tokSizeBefore = null;
 $('#tokSize').addEventListener('input', e => {
   const m = curMap(), t = m && (m.tokens || []).find(x => x.id === state.selTok); if (!t) return;
   if (!tokSizeBefore) tokSizeBefore = mapSnap(m);
-  t.s = Math.max(4, Math.round(+e.target.value / 100 * Math.min(m.w || 1000, m.h || 1000)));
+  if (m.grid) { t.s = Math.max(4, Math.round(+e.target.value * m.grid.s)); snapTok(m, t); }
+  else t.s = Math.max(4, Math.round(+e.target.value / 100 * Math.min(m.w || 1000, m.h || 1000)));
   drawDmTokens();
 });
 $('#tokSize').addEventListener('change', () => {
@@ -6027,6 +6116,66 @@ $('#tokSize').addEventListener('change', () => {
   state.mapUndo.push(tokSizeBefore); tokSizeBefore = null; $('#mapUndo').disabled = false;
   saveMarksSoon(m);
 });
+
+/* --- grid controls --- */
+state.gridAdjust = false;
+let gridBefore = null;
+// Change the current map's grid. live = a slider is still moving (no undo step or save yet).
+function changeGrid(fn, live) {
+  const m = curMap(); if (!m || !state.canWrite) return;
+  if (!gridBefore) gridBefore = mapSnap(m);
+  m.grid = cleanGrid(fn(m.grid ? { ...m.grid } : defaultGrid(m)));
+  drawDmMarks(); drawDmTokens(); renderGridTools(m);
+  if (live) return;
+  state.mapUndo.push(gridBefore); if (state.mapUndo.length > 60) state.mapUndo.shift(); gridBefore = null;
+  $('#mapUndo').disabled = false;
+  saveMarksSoon(m);
+}
+function renderGridTools(m) {
+  const g = m && m.grid;
+  if (!g && state.mapTool === 'grid-fit' && !state.gridAdjust) state.mapTool = 'move';
+  if (!state.gridAdjust && state.mapTool === 'grid-fit') state.mapTool = 'move';
+  $('#gridToggle').setAttribute('aria-pressed', String(!!(g && g.on))); $('#gridToggle').textContent = g && g.on ? 'Grid: on' : 'Grid: off';
+  $('#gridSnap').hidden = !g;
+  $('#gridSnap').setAttribute('aria-pressed', String(!!(g && g.snap))); $('#gridSnap').textContent = g && g.snap ? 'Snap: on' : 'Snap: off';
+  $('#gridAdjustBtn').setAttribute('aria-expanded', String(state.gridAdjust)); $('#gridAdjustBtn').textContent = state.gridAdjust ? 'Done' : 'Adjust grid';
+  $('#gridTools').hidden = !state.gridAdjust || !g;
+  if (!g) return;
+  if (document.activeElement !== $('#gridSize')) $('#gridSize').value = g.s;
+  if (document.activeElement !== $('#gridAcross')) $('#gridAcross').value = Math.round((m.w || 1000) / g.s * 10) / 10;
+  if (document.activeElement !== $('#gridOpacity')) $('#gridOpacity').value = g.o;
+  $('#gridColors').innerHTML = GRID_COLORS.map(c => `<button type="button" role="radio" data-gridcolor="${c}" aria-checked="${g.c === c}" aria-label="${c}" style="--sw:${c}"></button>`).join('');
+}
+function gridAction(act) {
+  const m = curMap(); if (!m || !state.canWrite) return;
+  if (act === 'grid-toggle') {
+    const fresh = !m.grid;
+    changeGrid(g => ({ ...g, on: fresh ? true : !g.on }));
+    if (fresh) toast('Grid on. Tap Adjust grid to match the squares to your map.');
+  } else if (act === 'grid-snap') changeGrid(g => ({ ...g, snap: !g.snap }));
+  else if (act === 'grid-adjust') {
+    state.gridAdjust = !state.gridAdjust;
+    if (state.gridAdjust && !m.grid) changeGrid(g => g);
+    if (state.gridAdjust) { state.mapTool = 'grid-fit'; toast('Drag a box over one square of the map’s grid, or type the square size.'); }
+    else if (state.mapTool === 'grid-fit') state.mapTool = 'move';
+    renderMapWork();
+  } else if (act === 'grid-remove') {
+    state.gridAdjust = false; if (state.mapTool === 'grid-fit') state.mapTool = 'move';
+    changeGrid(() => null); renderMapWork();
+  } else if (act === 'grid-snap-all') {
+    const g = m.grid; if (!g) return;
+    if (!(m.tokens || []).length) { toast('No tokens on this map yet.'); return; }
+    changeTokens(list => list.map(t => {
+      const sq = t.s / g.s < 0.75 ? 0.5 : Math.max(1, Math.round(t.s / g.s));
+      const n = { ...t, s: Math.max(4, Math.round(sq * g.s)) };
+      snapTok({ grid: { ...g, snap: true } }, n); return n;
+    }));
+  }
+}
+$('#gridSize').addEventListener('change', e => { const v = +e.target.value; if (v >= 4) changeGrid(g => ({ ...g, s: v })); else renderGridTools(curMap()); });
+$('#gridAcross').addEventListener('change', e => { const n = +e.target.value, m = curMap(); if (m && n >= 1) changeGrid(g => ({ ...g, s: (m.w || 1000) / n })); else renderGridTools(m); });
+$('#gridOpacity').addEventListener('input', e => changeGrid(g => ({ ...g, o: +e.target.value }), true));
+$('#gridOpacity').addEventListener('change', () => changeGrid(g => g));
 
 /* --- the Tokens tab --- */
 const tokAv = t => `<span class="tok-av" style="--rim:${t.rim}">${isAssetId(t.image) ? `<img src="${imgSrc(t.thumb || t.image)}" alt="" loading="lazy" decoding="async">` : esc((t.name || '?')[0].toUpperCase())}</span>`;
@@ -6721,6 +6870,23 @@ const PT = {
   "Tap a mark to delete it": "Toque numa marca para apagá-la", "Erase": "Apagar", "Who sees new marks": "Quem vê as novas marcas", "Players see": "Jogadores veem", "DM only": "Só o mestre",
   "↶ Undo": "↶ Desfazer", "Players' map follows your zoom and position while it's on their screen": "O mapa dos jogadores segue seu zoom e posição enquanto estiver na tela deles",
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
+  "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
+  "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
+  "Snap all tokens": "Encaixar todos os tokens", "Remove grid": "Remover grade", "Squares": "Quadrados", "Grid colour": "Cor da grade",
+  "Move the grid": "Mover a grade", "Square size": "Tamanho do quadrado", "Grid line strength": "Intensidade das linhas",
+  "Move the grid left": "Mover a grade para a esquerda", "Move the grid right": "Mover a grade para a direita", "Move the grid up": "Mover a grade para cima", "Move the grid down": "Mover a grade para baixo",
+  "Smaller squares": "Quadrados menores", "Bigger squares": "Quadrados maiores",
+  "Show or hide the grid lines. For a map with its own grid drawn on it, line the grid up and keep it hidden: tokens still snap.": "Mostrar ou esconder as linhas da grade. Num mapa que já tem grade desenhada, alinhe a grade e deixe-a escondida: os tokens continuam encaixando.",
+  "Tokens snap to the squares (hold Alt while dragging to place one freely)": "Os tokens encaixam nos quadrados (segure Alt ao arrastar para soltar livre)",
+  "Set the square size and line the grid up with the map": "Definir o tamanho do quadrado e alinhar a grade com o mapa",
+  "Drag a box over one square of the map's own grid (zoom in for accuracy)": "Arraste um retângulo sobre um quadrado da grade do mapa (aproxime para mais precisão)",
+  "Fit every token on this map to whole squares and snap it": "Ajustar cada token deste mapa a quadrados inteiros e encaixá-lo",
+  "Remove the grid from this map": "Remover a grade deste mapa",
+  "Drag a box over one square of the map’s grid.": "Arraste um retângulo sobre um quadrado da grade do mapa.",
+  "Grid lined up. Use the arrows and − + to fine-tune.": "Grade alinhada. Use as setas e − + para o ajuste fino.",
+  "Grid on. Tap Adjust grid to match the squares to your map.": "Grade ligada. Toque em Ajustar grade para casar os quadrados com o seu mapa.",
+  "Drag a box over one square of the map’s grid, or type the square size.": "Arraste um retângulo sobre um quadrado da grade do mapa, ou digite o tamanho do quadrado.",
+  "No tokens on this map yet.": "Ainda não há tokens neste mapa.",
   "Sync view is on: players see what you see while this map is on their screen.": "Sincronizar visão ligado: os jogadores veem o que você vê enquanto este mapa estiver na tela deles.",
   "Sync view is off: players move the map themselves.": "Sincronizar visão desligado: os jogadores movem o mapa sozinhos.",
   "Put a token on the map (drag it with the Move tool)": "Colocar um token no mapa (arraste com a ferramenta Mover)", "+ Token": "+ Token", "Token size": "Tamanho do token",
@@ -6969,7 +7135,8 @@ async function connect() {
     state.maps = snap.docs.map(d => ({ ...d.data(), id: d.id })).filter(m => m.image)
       .map(m => ({ ...m, name: str(m.name) || 'Map', marks: m.id === mapDirtyId && local ? local.marks : cleanMarks(m.marks),
         fog: m.id === mapDirtyId && local ? local.fog : cleanFog(m.fog),
-        tokens: m.id === mapDirtyId && local ? local.tokens : cleanToks(m.tokens) }));
+        tokens: m.id === mapDirtyId && local ? local.tokens : cleanToks(m.tokens),
+        grid: m.id === mapDirtyId && local ? local.grid : cleanGrid(m.grid) }));
     if ($('#app').dataset.tab === 'maps') renderMaps();
   }, () => {});
   // Which map the players are looking at (the website keeps it in public/map; claude.ai in the player page).
