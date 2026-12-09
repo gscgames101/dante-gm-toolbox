@@ -270,6 +270,8 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .erow-top { display: flex; gap: 6px; }
 .erow-top input { flex: 1; min-width: 0; font-weight: 700; }
 .err { color: var(--bad); font-size: .9rem; }
+.confirm-opt { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.confirm-opt input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--bad); cursor: pointer; }
 .confirm-box { max-width: 420px; margin: 20vh auto 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); display: grid; gap: 14px; }
 .sheet.dim { background: color-mix(in srgb, var(--bg) 70%, transparent); }
 .row-end { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
@@ -1614,6 +1616,8 @@ button.cb-pic { cursor: zoom-in; }
   <div class="gutter">
     <div class="confirm-box" role="alertdialog" aria-labelledby="confirmMsg">
       <p id="confirmMsg" style="margin:0"></p>
+      <label class="confirm-opt" id="confirmOptRow" hidden><input type="checkbox" id="confirmOpt"> <span id="confirmOptText"></span></label>
+      <p class="hint" id="confirmOptHint" style="margin:-6px 0 0" hidden></p>
       <div class="row-end">
         <button class="btn" data-act="confirm-no">Keep it</button>
         <button class="btn primary" data-act="confirm-yes" id="confirmYes">Delete</button>
@@ -1794,7 +1798,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-195620';
+const APP_BUILD = '20261209-220130';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2409,9 +2413,22 @@ async function saveBook(e) {
   } catch (err) { showErr('#bookErr', saveErrorText(err)); }
   finally { $('#bookSave').disabled = false; }
 }
-async function deleteBook(id) {
+async function deleteBook(id, withMonsters = false) {
   const b = state.books.find(x => x.id === id); if (!b || !state.db) return;
   try {
+    let removed = 0;
+    if (withMonsters) {
+      // delete the stat blocks that live only in this book; ones also filed in another book stay there
+      const gone = state.monsters.filter(x => inBook(x, id) && !x.srd && !(x.bookIds || []).some(o => o !== id && state.books.some(bb => bb.id === o)));
+      const goneIds = new Set(gone.map(x => x.id));
+      for (let i = 0; i < gone.length; i += 20) {
+        await Promise.all(gone.slice(i, i + 20).map(m => state.db.collection('monsters').doc(m.id).delete().then(() => { ls.set(hpKey(m.id), null); removed++; })));
+      }
+      const pics = new Set(gone.flatMap(m => [m.image, m.thumb]).filter(isAssetId));
+      for (const a of pics) if (state.assets && !state.monsters.some(x => !goneIds.has(x.id) && (x.image === a || x.thumb === a))) { try { await state.assets.delete(a); } catch {} }
+      if (goneIds.has(state.selectedId)) { state.selectedId = null; setView('list'); }
+      state.monsters = state.monsters.filter(x => !goneIds.has(x.id));
+    }
     await state.db.collection('books').doc(id).delete();
     if (state.book === id) state.book = 'all';
     for (const s of state.shelves.filter(x => x.bookIds.includes(id))) {  // take it off its shelves too
@@ -2422,7 +2439,7 @@ async function deleteBook(id) {
     for (const m of state.monsters.filter(x => inBook(x, id))) {
       await state.db.collection('monsters').doc(m.id).update({ bookIds: m.bookIds.filter(x => x !== id) });
     }
-    toast(`Deleted “${b.name}”`);
+    toast(removed ? `Deleted “${b.name}” and ${removed} stat block${removed === 1 ? '' : 's'}` : `Deleted “${b.name}”`);
   } catch (err) { toast(saveErrorText(err)); }
 }
 /* Quick "add to book" popup: each tap saves right away. Writes for one monster go out one at a time. */
@@ -4506,6 +4523,7 @@ function setTab(tab) {
 }
 function showConfirm(msg, yesLabel, fn) {
   $('#confirmMsg').textContent = msg; $('#confirmYes').textContent = yesLabel;
+  $('#confirmOptRow').hidden = true; $('#confirmOptHint').hidden = true; $('#confirmOpt').checked = false;  // the extra checkbox is opt-in per dialog
   state.confirmFn = fn; $('#confirm').hidden = false;
 }
 
@@ -4942,8 +4960,17 @@ document.addEventListener('click', async ev => {
     case 'book-delete': {
       const b = state.books.find(x => x.id === state.bookEditing); if (!b) break;
       $('#bookSheet').hidden = true;
-      const n = state.monsters.filter(x => inBook(x, b.id)).length;
-      showConfirm(`Delete the book “${b.name}”? ${n ? `Its ${n} monster${n === 1 ? '' : 's'} stay in your bestiary.` : ''}`, 'Delete book', () => deleteBook(b.id));
+      const inIt = state.monsters.filter(x => inBook(x, b.id));
+      const own = inIt.filter(x => !(x.bookIds || []).some(id => id !== b.id && state.books.some(o => o.id === id))).length;
+      const shared = inIt.length - own;
+      showConfirm(`Delete the book “${b.name}”?`, 'Delete book', () => deleteBook(b.id, $('#confirmOpt').checked));
+      if (own) {
+        $('#confirmOptText').textContent = `Also delete its ${own} stat block${own === 1 ? "" : "s"}`;
+        $('#confirmOptRow').hidden = false;
+      }
+      const hint = own ? (shared ? `${shared} that ${shared === 1 ? 'is' : 'are'} also in another book will stay.` : 'Unticked, they stay in your bestiary.')
+        : (shared ? `Its ${shared} monster${shared === 1 ? ' is' : 's are'} also in other books, so ${shared === 1 ? 'it stays' : 'they stay'}.` : '');
+      if (hint) { $("#confirmOptHint").textContent = hint; $('#confirmOptHint').hidden = false; }
       break;
     }
     case 'set-open': renderSettings(); $('#setSheet').hidden = false; break;
@@ -6575,7 +6602,7 @@ const PT = {
   "No shelves yet. Switch to Shelves and tap + New shelf.": "Nenhuma estante ainda. Mude para Estantes e toque em + Nova estante.",
   "Shelves this book is on": "Estantes deste livro", "Show": "Mostrar",
   "Stat block": "Ficha", "All monsters": "Todos os monstros", "+ New book": "+ Novo livro", "Edit book": "Editar livro", "New book": "Novo livro",
-  "Title on the cover": "Título na capa", "Cover": "Capa", "Cover colour": "Cor da capa", "Two-tone": "Duas cores", "Delete book": "Excluir livro", "Book saved": "Livro salvo",
+  "Title on the cover": "Título na capa", "Cover": "Capa", "Cover colour": "Cor da capa", "Two-tone": "Duas cores", "Delete book": "Excluir livro", "Unticked, they stay in your bestiary.": "Desmarcado, elas continuam no seu bestiário.", "Book saved": "Livro salvo",
   "Give the book a title.": "Dê um título ao livro.", "Not connected, so the book can’t be saved right now.": "Desconectado, então o livro não pode ser salvo agora.",
   "Pick a monster from the list to see its stat block.": "Escolha um monstro da lista para ver a ficha.", "← List": "← Lista", "Duplicate": "Duplicar",
   "Close stat block": "Fechar ficha", "No monsters match.": "Nenhum monstro encontrado.", "All": "Todos", "Opening your bestiary…": "Abrindo seu bestiário…",
@@ -6780,6 +6807,11 @@ const PT_RX = [
   [/^(\d+) of (\d+) ticked$/, '$1 de $2 marcados'], [/^Save (\d+) monsters?$/, (m, n) => `Salvar ${n} monstro${n == 1 ? '' : 's'}`],
   [/^(\d+) books?$/, (m, n) => `${n} livro${n == 1 ? '' : 's'}`],
   [/^Delete the shelf “(.+)”\? Its books and monsters stay\.$/, 'Excluir a estante “$1”? Os livros e monstros dela continuam.'],
+  [/^Delete the book “(.+)”\?$/, 'Excluir o livro “$1”?'],
+  [/^Also delete its (\d+) stat blocks?$/, (m, n) => `Excluir também ${n == 1 ? 'a ficha dele' : `as ${n} fichas dele`}`],
+  [/^(\d+) that (?:is|are) also in another book will stay\.$/, (m, n) => n == 1 ? '1 que também está em outro livro vai continuar.' : `${n} que também estão em outros livros vão continuar.`],
+  [/^Its (\d+) monsters? (?:is|are) also in other books, so (?:it stays|they stay)\.$/, (m, n) => n == 1 ? 'O monstro dele também está em outro livro, então continua.' : `Os ${n} monstros dele também estão em outros livros, então continuam.`],
+  [/^Deleted “(.+)” and (\d+) stat blocks?$/, (m, b, n) => `“${b}” excluído com ${n} ficha${n == 1 ? '' : 's'}`],
   [/^Deleted “(.+)”$/, '“$1” excluído'], [/^Created “(.+)”$/, '“$1” criado'],
   [/^Showing “(.+)” to your players$/, 'Mostrando “$1” aos jogadores'], [/^Made the token “(.+)”$/, 'Token “$1” criado'],
   [/^Sending (\d+) rolls? to players…$/, 'Enviando $1 rolagem(ns) aos jogadores…'], [/^Saved (\d+) monsters?\.$/, '$1 monstro(s) salvo(s).'],
