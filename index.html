@@ -788,7 +788,11 @@ button.cb-pic { cursor: zoom-in; }
 .pv-shapes { flex-wrap: wrap; }
 .pv-area-size { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--muted); }
 .pv-area-size input { width: 5.5em; }
-.pv-share { display: flex; align-items: center; gap: 8px; font-size: .95rem; cursor: pointer; }
+.pv-tools-menu > .seg { justify-self: start; }
+.pv-tools-menu .seg button { min-height: 32px; }
+.pv-vis { display: flex; align-items: center; gap: 8px; }
+.pv-vis svg { width: 20px; height: 20px; color: var(--muted); flex: none; }
+.pv-vis button:disabled { opacity: .5; cursor: not-allowed; }
 .pv-share-note { margin: 0; font-size: .8rem; }
 .pv-measure-chip { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5; width: fit-content; max-width: calc(100% - 16px); padding: 6px 10px; border-radius: 8px; background: #000c; color: #fff; font-size: .85rem; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pv-measure-chip[hidden] { display: none; }
@@ -894,6 +898,13 @@ button.cb-pic { cursor: zoom-in; }
     </button>
   </header>
   <div class="pv-tools-menu" id="pvToolsMenu" hidden>
+    <div class="pv-vis" title="Who sees my measurements">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      <span class="seg" role="group" aria-label="Who sees my measurements">
+        <button type="button" data-pvvis="me" aria-pressed="true">Me</button>
+        <button type="button" data-pvvis="all" aria-pressed="false">All</button>
+      </span>
+    </div>
     <div class="seg" role="group" aria-label="Tool">
       <button type="button" data-pvtool="move" aria-pressed="true">Move</button>
       <button type="button" data-pvtool="measure" aria-pressed="false">Rulers</button>
@@ -910,7 +921,6 @@ button.cb-pic { cursor: zoom-in; }
       <label class="pv-area-size" id="pvAreaSizeWrap"><span id="pvAreaSizeLbl">Radius</span> <input id="pvAreaSize" type="number" min="5" max="500" step="5" inputmode="numeric"> <span>ft</span></label>
       <label class="pv-area-size" id="pvAreaWidthLbl" hidden><span>Width</span> <input id="pvAreaWidth" type="number" min="5" max="100" step="5" inputmode="numeric"> <span>ft</span></label>
     </div>
-    <label class="pv-share"><input type="checkbox" id="pvShare"> <span>Everyone sees my measurements</span></label>
     <p class="hint pv-share-note" id="pvShareNote" hidden>Join the table with a character to share measurements.</p>
   </div>
 
@@ -1902,7 +1912,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-135908';
+const APP_BUILD = '20261210-140858';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4916,6 +4926,7 @@ document.addEventListener('click', async ev => {
     renderMapWork(); return;
   }
   if (t.dataset.pvtool) { setPvTool(t.dataset.pvtool === 'measure' ? state.pvMeasureKind : t.dataset.pvtool); if (t.dataset.pvtool !== 'measure') $('#pvToolsMenu').hidden = true; $('#pvToolsBtn').setAttribute('aria-expanded', String(!$('#pvToolsMenu').hidden)); return; }
+  if (t.dataset.pvvis) { state.pvShare = t.dataset.pvvis === 'all'; ls.set('pb-pv-share', state.pvShare); renderPvTools(); pvShareSoon(); return; }
   if (t.dataset.pvashape) {
     const kind = t.dataset.pvashape === 'ruler' ? 'ruler' : 'area';
     if (kind === 'area') state.areaShape = t.dataset.pvashape;
@@ -6424,7 +6435,7 @@ function renderPvTools() {
   $('#pvAreaWidthLbl').hidden = pvRulerOn || state.areaShape !== 'line';
   if (document.activeElement !== $('#pvAreaWidth')) $('#pvAreaWidth').value = state.areaWidth;
   const canShare = !!(SITE && SITE.seatMeasure && state.me);
-  $('#pvShare').checked = state.pvShare; $('#pvShare').disabled = !canShare; $('#pvShareNote').hidden = canShare || !SITE;
+  document.querySelectorAll('[data-pvvis]').forEach(b => { b.setAttribute('aria-pressed', String((b.dataset.pvvis === 'all') === (state.pvShare && canShare))); b.disabled = !canShare; }); $('#pvShareNote').hidden = canShare || !SITE;
   $('#pvStage').classList.toggle('drawing', state.pvTool !== 'move');
 }
 function setPvTool(tool) {
@@ -6719,7 +6730,6 @@ $('#pvAreaWidth').addEventListener('input', e => {
   const v = Math.round(+e.target.value / 5) * 5; if (!(v >= 5 && v <= 100)) return;
   state.areaWidth = v; if (state.pvArea) state.pvArea = { ...state.pvArea, width: v }; pvDrawMeasure();
 });
-$('#pvShare').addEventListener('change', e => { state.pvShare = e.target.checked; ls.set('pb-pv-share', state.pvShare); pvShareSoon(); });
 // A tap outside the menu closes it.
 document.addEventListener('pointerdown', e => {
   const mnu = $('#pvToolsMenu'); if (mnu.hidden || e.target.closest('#pvToolsWrap, #pvToolsMenu')) return;
@@ -7506,7 +7516,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Measure": "Medir", "Measure: a ruler, or spell areas (line, cone, cube, sphere, emanation) that show which squares and tokens are caught (needs a grid)": "Medir: uma régua, ou áreas de magia (linha, cone, cubo, esfera, emanação) que mostram quais quadrados e tokens são atingidos (precisa de grade)", "Ruler: drag from one square to another to measure the distance": "Régua: arraste de um quadrado a outro para medir a distância", "Measuring needs a grid. Tap Grid or Adjust grid first.": "Medir precisa de uma grade. Toque em Grade ou Ajustar grade antes.", "Line": "Linha", "Cone": "Cone", "Cube": "Cubo",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Me": "Eu", "Who sees my measurements": "Quem vê minhas medições", "Measure": "Medir", "Measure: a ruler, or spell areas (line, cone, cube, sphere, emanation) that show which squares and tokens are caught (needs a grid)": "Medir: uma régua, ou áreas de magia (linha, cone, cubo, esfera, emanação) que mostram quais quadrados e tokens são atingidos (precisa de grade)", "Ruler: drag from one square to another to measure the distance": "Régua: arraste de um quadrado a outro para medir a distância", "Measuring needs a grid. Tap Grid or Adjust grid first.": "Medir precisa de uma grade. Toque em Grade ou Ajustar grade antes.", "Line": "Linha", "Cone": "Cone", "Cube": "Cubo",
   "Sphere / cylinder": "Esfera / cilindro", "Emanation": "Emanação", "Radius": "Raio", "Distance": "Distância", "Side": "Lado", "Length": "Comprimento", "Width": "Largura",
   "Area shape": "Forma da área", "Which squares an area hits": "Quais quadrados uma área atinge", "Hit: half a square": "Atinge: meio quadrado", "Hit: any part": "Atinge: qualquer parte",
   "A square is hit when the area covers at least half of it (DMG rule)": "Um quadrado é atingido quando a área cobre pelo menos metade dele (regra do Guia do Mestre)",
