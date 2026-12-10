@@ -1096,6 +1096,7 @@ button.cb-pic { cursor: zoom-in; }
               </span>
               <label class="grid-num">Bright <input type="number" id="lightB" min="0" max="600" step="5" inputmode="numeric"> ft</label>
               <label class="grid-num">Dim <input type="number" id="lightD" min="0" max="600" step="5" inputmode="numeric"> ft</label>
+              <div class="map-colors" id="lightColors" role="radiogroup" aria-label="Light colour"></div>
               <button type="button" class="btn small ghost danger" data-act="light-remove" id="lightRemove" hidden>Remove light</button>
             </div>
             <div class="tok-bar" id="tokBar" hidden>
@@ -1103,6 +1104,7 @@ button.cb-pic { cursor: zoom-in; }
               <label class="tok-size">Light <select id="tokLight" aria-label="Light this token carries">
                 <option value="">None</option><option value="candle">Candle (5/5 ft)</option><option value="torch">Torch (20/20 ft)</option><option value="lantern">Lantern (30/30 ft)</option><option value="daylight">Daylight (60/60 ft)</option>
               </select></label>
+              <div class="map-colors" id="tokLightColors" role="radiogroup" aria-label="Light colour" hidden></div>
               <label class="tok-size"><span id="tokSizeLbl">Size</span> <input type="range" id="tokSize" min="1" max="40" step="0.5" aria-label="Token size"> <span id="tokSizeVal"></span></label>
               <button type="button" class="btn small ghost danger" data-act="tok-remove">Remove from map</button>
             </div>
@@ -1958,7 +1960,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-153630';
+const APP_BUILD = '20261210-154559';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4997,6 +4999,17 @@ document.addEventListener('click', async ev => {
     drawDmMarks(); renderAreaBar(); return;
   }
   if (t.dataset.darklevel) { changeLight(L => ({ ...L, level: t.dataset.darklevel })); return; }
+  if (t.dataset.lcolor !== undefined) {
+    const c = lightCol(t.dataset.lcolor), m = curMap(), id = state.selLight; state.lightColor = c;
+    if (m && id && m.light && m.light.lights.some(x => x.id === id)) changeLight(L => ({ ...L, lights: L.lights.map(x => { if (x.id !== id) return x; const { c: _, ...rest } = x; return c ? { ...rest, c } : rest; }) }));
+    else renderLightBar();
+    return;
+  }
+  if (t.dataset.tlcolor !== undefined) {
+    const c = lightCol(t.dataset.tlcolor), id = state.selTok;
+    changeTokens(ts => ts.map(x => { if (x.id !== id || !x.lt) return x; const { c: _, ...lt } = x.lt; return { ...x, lt: c ? { ...lt, c } : lt }; }));
+    return;
+  }
   if (t.dataset.lpreset) { const v = LIGHT_PRESETS[t.dataset.lpreset]; setLightValues(v[0], v[1]); return; }
   if (t.dataset.gridcover) { changeGrid(g => ({ ...g, cover: t.dataset.gridcover })); return; }
   if (t.dataset.griddiag) { changeGrid(g => ({ ...g, diag: t.dataset.griddiag })); return; }
@@ -5775,23 +5788,26 @@ function fogSvg(m, dm, id) {
    A token on the map can carry a light too: map.tokens[i].lt = {b, d}. Light spreads in a circle and stops at walls.
    No graphics card tricks: each light's lit area is a polygon worked out by sending rays to the wall ends. */
 const LIGHT_PRESETS = { candle: [5, 5], torch: [20, 20], lantern: [30, 30], daylight: [60, 60] };
+// Light colours: a tint over what the light reaches ('' = plain light). Stored by name.
+const LIGHT_COLORS = { fire: ['Fire', '#ff9330'], gold: ['Gold', '#ffd24a'], cold: ['Cold', '#6fb4ff'], green: ['Green', '#58e07c'], purple: ['Arcane', '#b77bff'], red: ['Blood', '#ff3d3d'] };
+const lightCol = c => LIGHT_COLORS[c] ? c : '';
 const ftNum = v => Math.max(0, Math.min(600, Math.round(+v) || 0));
 function cleanLight(L) {
   if (!L || typeof L !== 'object') return null;
   const n = v => Number.isFinite(+v) ? Math.round(+v) : 0;
   const walls = (Array.isArray(L.walls) ? L.walls : []).slice(0, 8000).map(n); walls.length -= walls.length % 4;
   const lights = (Array.isArray(L.lights) ? L.lights : []).filter(x => x && typeof x.id === 'string' && Number.isFinite(+x.x) && Number.isFinite(+x.y))
-    .slice(0, 200).map(x => ({ id: x.id.slice(0, 16), x: n(x.x), y: n(x.y), b: ftNum(x.b), d: ftNum(x.d) }));
+    .slice(0, 200).map(x => ({ id: x.id.slice(0, 16), x: n(x.x), y: n(x.y), b: ftNum(x.b), d: ftNum(x.d), ...(lightCol(x.c) ? { c: x.c } : {}) }));
   return { on: !!L.on, level: L.level === 'dim' ? 'dim' : 'dark', walls, lights };
 }
-const cleanLt = v => v && typeof v === 'object' && (+v.b > 0 || +v.d > 0) ? { b: ftNum(v.b), d: ftNum(v.d) } : null;
+const cleanLt = v => v && typeof v === 'object' && (+v.b > 0 || +v.d > 0) ? { b: ftNum(v.b), d: ftNum(v.d), ...(lightCol(v.c) ? { c: v.c } : {}) } : null;
 // Map pixels per foot: from the grid (or the size a grid would have).
 const pxPerFt = m => { const g = m.grid || defaultGrid(m); return g.s / (g.ft || 5); };
 // Every light on the map: the GM's, and the ones tokens carry (players get this list ready-made, with px).
 function lightSources(m) {
   const L = m.light; if (!L) return [];
-  const toks = (m.tokens || []).filter(t => t.lt).map(t => ({ x: t.x, y: t.y, b: t.lt.b, d: t.lt.d }));
-  return [...(L.lights || []).map(x => ({ x: x.x, y: x.y, b: x.b, d: x.d })), ...toks];
+  const src = (x, y, v) => ({ x, y, b: v.b, d: v.d, ...(lightCol(v.c) ? { c: v.c } : {}) });
+  return [...(L.lights || []).map(x => src(x.x, x.y, x)), ...(m.tokens || []).filter(t => t.lt).map(t => src(t.x, t.y, t.lt))];
 }
 // Where a ray from (cx, cy) at angle a first meets a wall, up to R away.
 function rayHit(walls, cx, cy, a, R) {
@@ -5843,12 +5859,18 @@ function darkSvg(m, dm, id) {
   const W = m.w || 1000, H = m.h || 1000, key = JSON.stringify([id, dm, W, H, L.level, L.walls, L.src, L.px]);
   if (darkCache.key === key) return darkCache.html;
   const poly = rs => rs.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join(' ');
-  let dim = '', bright = '';
+  let dim = '', bright = '', tint = '', gi = 0;
   for (const s of L.src) {
     const rb = (+s.b || 0) * L.px, rd = ((+s.b || 0) + (+s.d || 0)) * L.px; if (!(rd > 0)) continue;
     const rays = litRays(L.walls || [], +s.x, +s.y, rd), at = (q, R) => ({ x: +s.x + Math.cos(q.a) * Math.min(q.r, R), y: +s.y + Math.sin(q.a) * Math.min(q.r, R) });
     if (rd > rb) dim += `<polygon points="${poly(rays.map(q => at(q, rd)))}" fill="#7f7f7f"/>`;  // dim light: half as dark
     if (rb > 0) bright += `<polygon points="${poly(rays.map(q => at(q, rb)))}" fill="#000"/>`;   // bright light: no darkness
+    const col = LIGHT_COLORS[s.c];
+    if (col) {  // coloured light: a glow strongest at the source, fading to nothing at the edge of its reach
+      const g = `lg-${id}-${gi++}`;
+      tint += `<radialGradient id="${g}" gradientUnits="userSpaceOnUse" cx="${+s.x}" cy="${+s.y}" r="${rd}"><stop offset="0" stop-color="${col[1]}" stop-opacity="0.55"/><stop offset="0.6" stop-color="${col[1]}" stop-opacity="0.3"/><stop offset="1" stop-color="${col[1]}" stop-opacity="0"/></radialGradient>`
+        + `<polygon points="${poly(rays.map(q => at(q, rd)))}" fill="url(#${g})"/>`;
+    }
   }
   // In the mask, white = dark, grey = dim light, black = lit. Players: black. The GM: a see-through shade.
   const op = dm ? (L.level === 'dim' ? 0.25 : 0.5) : (L.level === 'dim' ? 0.5 : 1);
@@ -5856,7 +5878,8 @@ function darkSvg(m, dm, id) {
   const soft = Math.max(2, L.px * 5 * 0.35).toFixed(1);
   const html = `<defs><filter id="darksoft-${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feGaussianBlur stdDeviation="${soft}"/></filter>`
     + `<mask id="dark-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><g filter="url(#darksoft-${id})">${dim}${bright}</g></mask></defs>`
-    + `<rect width="${W}" height="${H}" fill="#000" opacity="${op}" mask="url(#dark-${id})" pointer-events="none"/>`;
+    + `<rect width="${W}" height="${H}" fill="#000" opacity="${op}" mask="url(#dark-${id})" pointer-events="none"/>`
+    + (tint ? `<g filter="url(#darksoft-${id})" style="mix-blend-mode:overlay" pointer-events="none">${tint}</g>` : '');
   darkCache = { key, html };
   return html;
 }
@@ -5875,7 +5898,7 @@ function lightEditSvg(m) {
     const sel = state.mapTool === 'light' && state.selLight === x.id;
     if (sel) out += `<circle cx="${x.x}" cy="${x.y}" r="${x.b * P}" fill="none" stroke="#f2c53d" stroke-width="${1.5 * k}" stroke-dasharray="${6 * k} ${4 * k}"/>`
       + `<circle cx="${x.x}" cy="${x.y}" r="${(x.b + x.d) * P}" fill="none" stroke="#f2c53d" stroke-opacity="0.6" stroke-width="${1.5 * k}" stroke-dasharray="${3 * k} ${5 * k}"/>`;
-    out += `<circle cx="${x.x}" cy="${x.y}" r="${(sel ? 10 : 8) * k}" fill="#f2c53d" stroke="${sel ? '#fff' : '#000'}" stroke-width="${2 * k}"/>`
+    out += `<circle cx="${x.x}" cy="${x.y}" r="${(sel ? 10 : 8) * k}" fill="${LIGHT_COLORS[x.c] ? LIGHT_COLORS[x.c][1] : '#f2c53d'}" stroke="${sel ? '#fff' : '#000'}" stroke-width="${2 * k}"/>`
       + `<circle cx="${x.x}" cy="${x.y}" r="${3 * k}" fill="#fff"/>`;
   }
   return out;
@@ -5908,7 +5931,9 @@ function changeLight(fn) {
   renderMapWork(); $('#mapUndo').disabled = false;
   saveMarksSoon(m);
 }
-state.selLight = null; state.lightDef = LIGHT_PRESETS.torch.slice();
+state.selLight = null; state.lightDef = LIGHT_PRESETS.torch.slice(); state.lightColor = '';
+const lightSwatches = (cur, attr) => [['', ['Plain light', '#fff6dc']], ...Object.entries(LIGHT_COLORS)].map(([k, v]) =>
+  `<button type="button" role="radio" ${attr}="${k}" aria-checked="${cur === k}" aria-label="${esc(v[0])}" title="${esc(v[0])}" style="--sw:${v[1]}"></button>`).join('');
 function renderLightBar() {
   const m = curMap(), on = state.mapTool === 'light';
   $('#lightBar').hidden = !on; if (!on || !m) return;
@@ -5919,6 +5944,7 @@ function renderLightBar() {
   if (document.activeElement !== $('#lightB')) $('#lightB').value = b;
   if (document.activeElement !== $('#lightD')) $('#lightD').value = d;
   $('#lightRemove').hidden = !sel;
+  $('#lightColors').innerHTML = lightSwatches(sel ? lightCol(sel.c) : state.lightColor, 'data-lcolor');
 }
 function setLightValues(b, d) {
   state.lightDef = [b, d];
@@ -6545,7 +6571,7 @@ function dmTool() {
       if (state.mapTool === 'light') {  // a tap on empty map: a new light (in the middle of a square when tokens snap)
         const c = m.grid && m.grid.snap && !e.altKey ? cellCentre(m.grid, pt) : pt, id = newMarkId();
         state.selLight = id;
-        changeLight(L => ({ ...L, lights: [...L.lights, { id, x: Math.round(c.x), y: Math.round(c.y), b: state.lightDef[0], d: state.lightDef[1] }] }));
+        changeLight(L => ({ ...L, lights: [...L.lights, { id, x: Math.round(c.x), y: Math.round(c.y), b: state.lightDef[0], d: state.lightDef[1], ...(state.lightColor ? { c: state.lightColor } : {}) }] }));
         return;
       }
       if (state.mapTool === 'wall') {
@@ -6936,6 +6962,8 @@ function drawDmTokens() {
     $('#tokBarName').textContent = L.name;
     const lp = t.lt && Object.keys(LIGHT_PRESETS).find(k => LIGHT_PRESETS[k][0] === t.lt.b && LIGHT_PRESETS[k][1] === t.lt.d);
     $('#tokLight').value = lp || '';
+    $('#tokLightColors').hidden = !t.lt;
+    if (t.lt) $('#tokLightColors').innerHTML = lightSwatches(lightCol(t.lt.c), 'data-tlcolor');
     const g = m.grid, sl = $('#tokSize');
     // With a grid the slider counts squares (½ to 10); without one it's a share of the map.
     if (g) { sl.min = 0.5; sl.max = 10; sl.step = 0.5; } else { sl.min = 1; sl.max = 40; sl.step = 0.5; }
@@ -6977,7 +7005,7 @@ function openTokPick() {
 let tokSizeBefore = null;
 $('#tokLight').addEventListener('change', e => {
   const id = state.selTok, v = LIGHT_PRESETS[e.target.value];
-  changeTokens(ts => ts.map(x => { if (x.id !== id) return x; const { lt, ...rest } = x; return v ? { ...rest, lt: { b: v[0], d: v[1] } } : rest; }));
+  changeTokens(ts => ts.map(x => { if (x.id !== id) return x; const { lt, ...rest } = x; return v ? { ...rest, lt: { b: v[0], d: v[1], ...(lt && lt.c ? { c: lt.c } : {}) } } : rest; }));
   const m = curMap(); if (v && m && !(m.light && m.light.on)) toast('Turn Darkness on to see the light.');
 });
 const lightInput = () => setLightValues(ftNum($('#lightB').value), ftNum($('#lightD').value));
@@ -7854,7 +7882,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Darkness: off": "Escuridão: não", "Darkness: on": "Escuridão: sim", "Dark": "Escuro", "Dim": "Penumbra", "Light ✦": "Luz ✦", "Walls ▬": "Paredes ▬", "Clear walls": "Limpar paredes",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Plain light": "Luz comum", "Gold": "Dourada", "Green": "Verde", "Arcane": "Arcana", "Blood": "Sangue", "Light colour": "Cor da luz", "Darkness: off": "Escuridão: não", "Darkness: on": "Escuridão: sim", "Dark": "Escuro", "Dim": "Penumbra", "Light ✦": "Luz ✦", "Walls ▬": "Paredes ▬", "Clear walls": "Limpar paredes",
   "Candle": "Vela", "Torch": "Tocha", "Lantern": "Lanterna", "Daylight": "Luz do dia", "Bright": "Plena", "Remove light": "Remover luz", "Light": "Luz",
   "Candle (5/5 ft)": "Vela (1,5/1,5 m)", "Torch (20/20 ft)": "Tocha (6/6 m)", "Lantern (30/30 ft)": "Lanterna (9/9 m)", "Daylight (60/60 ft)": "Luz do dia (18/18 m)",
   "Light this token carries": "Luz que este token carrega", "How dark": "Quão escuro", "Lighting tool": "Ferramenta de luz",
