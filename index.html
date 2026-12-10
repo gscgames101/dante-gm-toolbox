@@ -1932,7 +1932,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-144419';
+const APP_BUILD = '20261210-145249';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -5579,8 +5579,7 @@ function areaDraw(d, k) {
   if (geo.k !== 'eman') out += `<circle cx="${d.o.x}" cy="${d.o.y}" r="${5 * k}" fill="${col}" stroke="#000" stroke-width="${1.5 * k}"/>`;
   const lp = geo.k === 'circle' ? { x: geo.c.x + geo.r * 0.71 + 6 * k, y: geo.c.y - geo.r * 0.71 - 6 * k } : geo.k === 'eman' ? { x: geo.f.x1 + 6 * k, y: geo.f.y0 - geo.r - 6 * k } : { x: geo.end.x + 10 * k, y: geo.end.y - 10 * k };
   const fs = 18 * k, txt = (d.who ? d.who + ': ' : '') + (d.shape === 'line' ? `${+d.size} × ${+d.width} ${ft} ${nm}` : `${+d.size} ${ft} ${nm}`);
-  out += `<text x="${lp.x}" y="${lp.y}" font-size="${fs}" fill="#fff" stroke="#000" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="700" font-family="Alegreya Sans, sans-serif">${esc(txt)}</text>`;
-  return out;
+  return out + svgTag(lp.x, lp.y, fs, txt);
 }
 const areaSvg = m => areaDraw(areaData(m, $('#areaHits')), 1 / (dmViewer ? dmViewer.s : 1));
 // Start / reshape an area from a pointer: origin at a grid corner (emanation: the token pressed), size from the drag.
@@ -5636,6 +5635,16 @@ function rulerData(m, r = state.ruler) {
   const g = m.grid; if (!g || !r || !r.b) return null;
   return { k: 'ruler', a: { x: r1(r.a.x), y: r1(r.a.y) }, b: { x: r1(r.b.x), y: r1(r.b.y) }, s: g.s, ft: rulerFeet(g, r.a, r.b) };
 }
+/* A measurement label: white text on a dark tag (x, y = the text's baseline start). No outline around the letters:
+   some phones draw a text outline so thick the letters run together. The tag's width comes from measuring the text. */
+let tagCtx = null;
+function svgTag(x, y, fs, txt) {
+  tagCtx = tagCtx || document.createElement('canvas').getContext('2d');
+  tagCtx.font = `700 ${fs}px "Alegreya Sans", sans-serif`;
+  const w = tagCtx.measureText(txt).width || txt.length * fs * 0.55, px = fs * 0.35, py = fs * 0.22;
+  return `<rect x="${x - px}" y="${y - fs * 0.92 - py}" width="${w + 2 * px}" height="${fs * 1.2 + 2 * py}" rx="${fs * 0.3}" fill="#000" fill-opacity="0.72"/>`
+    + `<text x="${x}" y="${y}" font-size="${fs}" fill="#fff" font-weight="700" font-family="Alegreya Sans, sans-serif">${esc(txt)}</text>`;
+}
 function rulerDraw(r, k) {
   if (!r || !r.a || !r.b) return '';
   const S = r.s, sq = p => `<rect x="${p.x - S / 2}" y="${p.y - S / 2}" width="${S}" height="${S}" fill="#f2c53d40" stroke="#f2c53d" stroke-width="${2 * k}"/>`;
@@ -5644,7 +5653,7 @@ function rulerDraw(r, k) {
     + `<line x1="${r.a.x}" y1="${r.a.y}" x2="${r.b.x}" y2="${r.b.y}" stroke="#000" stroke-width="${5 * k}" stroke-linecap="round"/>`
     + `<line x1="${r.a.x}" y1="${r.a.y}" x2="${r.b.x}" y2="${r.b.y}" stroke="#f2c53d" stroke-width="${3 * k}" stroke-linecap="round" stroke-dasharray="${8 * k} ${5 * k}"/>`
     + `<circle cx="${r.a.x}" cy="${r.a.y}" r="${4 * k}" fill="#f2c53d" stroke="#000" stroke-width="${1.5 * k}"/><circle cx="${r.b.x}" cy="${r.b.y}" r="${4 * k}" fill="#f2c53d" stroke="#000" stroke-width="${1.5 * k}"/>`
-    + `<text x="${lx}" y="${ly}" font-size="${fs}" fill="#fff" stroke="#000" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="700" font-family="Alegreya Sans, sans-serif">${r.who ? esc(r.who) + ': ' : ''}${+r.ft} ${LANG === 'pt' ? 'pés' : 'ft'}</text>`;
+    + svgTag(lx, ly, fs, `${r.who ? r.who + ': ' : ''}${+r.ft} ${LANG === 'pt' ? 'pés' : 'ft'}`);
 }
 const rulerSvg = m => rulerDraw(rulerData(m), 1 / (dmViewer ? dmViewer.s : 1));
 // What the players see being measured: only with "Players see" on, on the map they're looking at.
