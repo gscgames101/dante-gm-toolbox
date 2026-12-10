@@ -2058,7 +2058,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-191153';
+const APP_BUILD = '20261210-191647';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -5070,6 +5070,9 @@ document.addEventListener('click', async ev => {
   if (t.dataset.herorim && state.heroEd) { state.heroEd.genRim = t.dataset.herorim; renderHeroDlg(); return; }
   if (t.dataset.tokrim && state.tokEd) { state.tokEd.rim = t.dataset.tokrim; renderTokDlg(); return; }
   if (t.dataset.mtool && !(PANEL_TOOLS[state.mapPanel] || /$^/).test(t.dataset.mtool)) { state.mapPanel = ''; ls.set('pb-map-panel', ''); }  // Move, Notes, Erase, Rulers close the open tab
+  if ((t.dataset.mpanel || t.dataset.mtool) && (state.selTok || state.selLight)) {  // another tab or tool: let go of the selected token or light
+    state.selTok = null; state.selLight = null; drawDmTokens();
+  }
   if (t.dataset.mpanel) {  // Grid | Fog | Light | Walls tabs; the open tab again folds the controls away
     state.mapPanel = state.mapPanel === t.dataset.mpanel ? '' : t.dataset.mpanel; ls.set('pb-map-panel', state.mapPanel);
     if (!(PANEL_TOOLS[state.mapPanel] || /$^/).test(state.mapTool)) { if (dmViewer) dmViewer.tool.cancelPoly(); state.mapTool = 'move'; state.ruler = null; state.area = null; }
