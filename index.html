@@ -855,6 +855,8 @@ button.cb-pic { cursor: zoom-in; }
 .map-head { grid-template-rows: auto 1fr; }
 .map-head > .map-bar { min-height: 54px; box-sizing: border-box; }
 .map-head > .map-send-col { grid-column: 2; grid-row: 1 / span 2; align-self: start; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px 8px; }
+/* The column takes no height in the header: its buttons hang down over the map instead of making the header tall. */
+@media (min-width: 641px) { .map-head > .map-send-col { height: 0; box-sizing: content-box; position: relative; z-index: 20; } }
 .map-send-row { display: flex; gap: 6px; }
 .map-side-btns { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
 .map-side-btns[hidden] { display: none; }
@@ -2048,7 +2050,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-200025';
+const APP_BUILD = '20261210-200458';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
