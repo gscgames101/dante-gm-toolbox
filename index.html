@@ -1901,7 +1901,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-133130';
+const APP_BUILD = '20261210-134406';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4926,7 +4926,7 @@ document.addEventListener('click', async ev => {
     // keep the current area where it is, in the new shape (an emanation needs a token, so it starts over)
     if (a && m && m.grid && (t.dataset.ashape === 'emanation') === (a.shape === 'emanation')) state.area = { ...a, shape: t.dataset.ashape, size: state.areaSizes[t.dataset.ashape],
       ...(t.dataset.ashape === 'cube' && a.shape !== 'cube' ? { o: gridCorner(m.grid, a.o), sx: Math.sign(a.u.x) || 1, sy: Math.sign(a.u.y) || 1 } : {}),
-      ...(t.dataset.ashape === 'sphere' && a.shape !== 'sphere' ? { o: cellCentre(m.grid, a.o) } : {}) };
+      ...(t.dataset.ashape === 'sphere' && a.shape !== 'sphere' ? { o: centreOrCorner(m.grid, a.o) } : {}) };
     else state.area = null;
     drawDmMarks(); renderAreaBar(); return;
   }
@@ -5419,11 +5419,16 @@ function rulerFeet(g, a, b) {
 }
 /* Areas of effect (DM only, like the ruler). state.area = {shape, o (origin, map px), u (unit direction), size, width (ft), tok (emanation source)}.
    Shapes follow the 5e rules: line (length × width from one end), cone (as wide at the end as it is long), cube (origin on the
-   middle of one face, kept square to the grid), sphere/cylinder (a circle from the centre of a square; squares whose centre is inside are hit), emanation (that far out from every
+   middle of one face, kept square to the grid), sphere/cylinder (a circle from a square's centre or an intersection; squares whose centre is inside are hit), emanation (that far out from every
    side of a creature's space). A square is hit when the area covers half of it (or any part: the grid's cover setting). */
 const AREA_SHAPES = ['line', 'cone', 'cube', 'sphere', 'emanation'];
 state.areaShape = 'sphere'; state.area = null; state.areaSizes = { line: 30, cone: 15, cube: 15, sphere: 20, emanation: 10 }; state.areaWidth = 5;
 const gridCorner = (g, p) => ({ x: g.x + Math.round((p.x - g.x) / g.s) * g.s, y: g.y + Math.round((p.y - g.y) / g.s) * g.s });
+// Spheres start at whichever is nearer: a square's centre or a grid intersection.
+function centreOrCorner(g, p) {
+  const a = cellCentre(g, p), b = gridCorner(g, p);
+  return Math.hypot(p.x - a.x, p.y - a.y) <= Math.hypot(p.x - b.x, p.y - b.y) ? a : b;
+}
 // Cones, lines and cubes can also start on the middle of a square's edge (where a caster's cone usually starts).
 function gridEdgePoint(g, p) {
   const h = g.s / 2, x = g.x + Math.round((p.x - g.x) / h) * h, y = g.y + Math.round((p.y - g.y) / h) * h;
@@ -5540,8 +5545,8 @@ const areaSvg = m => areaDraw(areaData(m, $('#areaHits')), 1 / (dmViewer ? dmVie
 // Start / reshape an area from a pointer: origin at a grid corner (emanation: the token pressed), size from the drag.
 function areaFrom(m, p0, p1, tokId) {
   const g = m.grid, P = g.s / g.ft, shape = state.areaShape;
-  // spheres start at the centre of a square, cubes at a corner, cones and lines at a corner or an edge's middle
-  const a = { shape, o: shape === 'sphere' ? cellCentre(g, p0) : shape === 'cube' ? gridCorner(g, p0) : gridEdgePoint(g, p0), u: { x: 1, y: 0 }, sx: 1, sy: 1, size: state.areaSizes[shape], width: state.areaWidth, tok: tokId || null };
+  // spheres start at a square's centre or an intersection, cubes at a corner, cones and lines at a corner or an edge's middle
+  const a = { shape, o: shape === 'sphere' ? centreOrCorner(g, p0) : shape === 'cube' ? gridCorner(g, p0) : gridEdgePoint(g, p0), u: { x: 1, y: 0 }, sx: 1, sy: 1, size: state.areaSizes[shape], width: state.areaWidth, tok: tokId || null };
   if (shape === 'emanation') {
     const t = (m.tokens || []).find(x => x.id === tokId); if (!t) return null;
     a.o = { x: t.x, y: t.y };
