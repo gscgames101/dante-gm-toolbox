@@ -567,6 +567,9 @@ button.pv-thumb:hover { border-color: var(--accent); }
 .tok.turn { box-shadow: 0 0 0 4px #fff, 0 0 18px 8px var(--rim, #fff); }
 .tok.hid { opacity: .55; border-style: dashed; }
 .tok.fogged { opacity: .7; }
+.tok-hide { cursor: pointer; white-space: nowrap; }
+.tok-size.tok-hide { gap: 5px; color: var(--text); }
+.tok-size.tok-hide input { width: 16px; height: 16px; margin: 0; flex: none; }
 .tok-bar { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 8px; }
 .tok-bar[hidden] { display: none; }
 .tok-bar-nm { font-weight: 700; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1105,6 +1108,7 @@ button.cb-pic { cursor: zoom-in; }
                 <option value="">None</option><option value="candle">Candle (5/5 ft)</option><option value="torch">Torch (20/20 ft)</option><option value="lantern">Lantern (30/30 ft)</option><option value="daylight">Daylight (60/60 ft)</option>
               </select></label>
               <div class="map-colors" id="tokLightColors" role="radiogroup" aria-label="Light colour" hidden></div>
+              <label class="tok-size tok-hide" title="Players don't see this token (you still do, faded)"><input type="checkbox" id="tokHidden"> Hidden from players</label>
               <label class="tok-size"><span id="tokSizeLbl">Size</span> <input type="range" id="tokSize" min="1" max="40" step="0.5" aria-label="Token size"> <span id="tokSizeVal"></span></label>
               <button type="button" class="btn small ghost danger" data-act="tok-remove">Remove from map</button>
             </div>
@@ -1960,7 +1964,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-154559';
+const APP_BUILD = '20261210-154957';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -6926,7 +6930,7 @@ const cleanTokLib = d => ({ id: d.id, name: str(d.name).slice(0, 40) || 'Token',
   thumb: isAssetId(d.image) && isAssetId(d.thumb) ? d.thumb : '', rim: RIM_COLORS.includes(d.rim) ? d.rim : RIM_COLORS[0],
   link: typeof d.link === 'string' ? d.link.slice(0, 64) : '', createdAt: num(d.createdAt, Date.now()) });
 const cleanToks = a => (Array.isArray(a) ? a : []).filter(t => t && typeof t.id === 'string' && typeof t.tid === 'string' && [t.x, t.y, t.s].every(Number.isFinite))
-  .map(t => { const lt = cleanLt(t.lt); return { id: t.id, tid: t.tid, x: Math.round(t.x), y: Math.round(t.y), s: Math.max(4, Math.round(t.s)), ...(lt ? { lt } : {}) }; });
+  .map(t => { const lt = cleanLt(t.lt); return { id: t.id, tid: t.tid, x: Math.round(t.x), y: Math.round(t.y), s: Math.max(4, Math.round(t.s)), ...(lt ? { lt } : {}), ...(t.h ? { h: true } : {}) }; });
 const tokLib = id => state.tokens.find(t => t.id === id);
 // Placed tokens with their library details (DM side). hidden = linked to a hidden monster.
 // Which fighter a library token stands for: its link, else the hero whose token it is (if that hero is in the fight).
@@ -6940,7 +6944,7 @@ function resolveTokens(m) {
   return (m.tokens || []).map(t => {
     const L = tokLib(t.tid); if (!L) return null;
     const c = tokFighter(L);
-    return { id: t.id, x: t.x, y: t.y, s: t.s, name: L.name, img: L.thumb || L.image, rim: L.rim, link: c ? c.id : '', hidden: !!(c && c.hidden),
+    return { id: t.id, x: t.x, y: t.y, s: t.s, name: L.name, img: L.thumb || L.image, rim: L.rim, link: c ? c.id : '', hidden: !!(c && c.hidden) || !!t.h,  // hidden in the initiative, or hidden on this map
       pc: !!(c && c.kind === 'pc') || (state.heroes || []).some(h => h.tokenId === L.id) };
   }).filter(Boolean);
 }
@@ -6962,6 +6966,7 @@ function drawDmTokens() {
     $('#tokBarName').textContent = L.name;
     const lp = t.lt && Object.keys(LIGHT_PRESETS).find(k => LIGHT_PRESETS[k][0] === t.lt.b && LIGHT_PRESETS[k][1] === t.lt.d);
     $('#tokLight').value = lp || '';
+    $('#tokHidden').checked = !!t.h;
     $('#tokLightColors').hidden = !t.lt;
     if (t.lt) $('#tokLightColors').innerHTML = lightSwatches(lightCol(t.lt.c), 'data-tlcolor');
     const g = m.grid, sl = $('#tokSize');
@@ -7003,6 +7008,10 @@ function openTokPick() {
 }
 // Token size slider (percent of the map's shorter side). One undo step per slide.
 let tokSizeBefore = null;
+$('#tokHidden').addEventListener('change', e => {
+  const id = state.selTok, h = e.target.checked;
+  changeTokens(ts => ts.map(x => { if (x.id !== id) return x; const { h: _, ...rest } = x; return h ? { ...rest, h: true } : rest; }));
+});
 $('#tokLight').addEventListener('change', e => {
   const id = state.selTok, v = LIGHT_PRESETS[e.target.value];
   changeTokens(ts => ts.map(x => { if (x.id !== id) return x; const { lt, ...rest } = x; return v ? { ...rest, lt: { b: v[0], d: v[1], ...(lt && lt.c ? { c: lt.c } : {}) } } : rest; }));
@@ -7882,7 +7891,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Plain light": "Luz comum", "Gold": "Dourada", "Green": "Verde", "Arcane": "Arcana", "Blood": "Sangue", "Light colour": "Cor da luz", "Darkness: off": "Escuridão: não", "Darkness: on": "Escuridão: sim", "Dark": "Escuro", "Dim": "Penumbra", "Light ✦": "Luz ✦", "Walls ▬": "Paredes ▬", "Clear walls": "Limpar paredes",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Hidden from players": "Oculto dos jogadores", "Players don't see this token (you still do, faded)": "Os jogadores não veem este token (você vê, esmaecido)", "Plain light": "Luz comum", "Gold": "Dourada", "Green": "Verde", "Arcane": "Arcana", "Blood": "Sangue", "Light colour": "Cor da luz", "Darkness: off": "Escuridão: não", "Darkness: on": "Escuridão: sim", "Dark": "Escuro", "Dim": "Penumbra", "Light ✦": "Luz ✦", "Walls ▬": "Paredes ▬", "Clear walls": "Limpar paredes",
   "Candle": "Vela", "Torch": "Tocha", "Lantern": "Lanterna", "Daylight": "Luz do dia", "Bright": "Plena", "Remove light": "Remover luz", "Light": "Luz",
   "Candle (5/5 ft)": "Vela (1,5/1,5 m)", "Torch (20/20 ft)": "Tocha (6/6 m)", "Lantern (30/30 ft)": "Lanterna (9/9 m)", "Daylight (60/60 ft)": "Luz do dia (18/18 m)",
   "Light this token carries": "Luz que este token carrega", "How dark": "Quão escuro", "Lighting tool": "Ferramenta de luz",
