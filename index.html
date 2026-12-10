@@ -12,7 +12,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="site.js"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261210-211344"><\/script>')</script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261210-224545"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -580,6 +580,8 @@ button.pv-thumb:hover { border-color: var(--accent); }
 .tok-prev img { width: 100%; height: 100%; object-fit: cover; }
 /* Tokens on a map: positioned in map pixels inside the zoomed canvas, so they keep their size relative to the map. */
 .map-toks { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.spawn-zone { position: absolute; top: 0; box-sizing: border-box; border: dashed color-mix(in srgb, var(--ink) 45%, transparent); border-radius: .4em; background: color-mix(in srgb, var(--ink) 6%, transparent); color: color-mix(in srgb, var(--ink) 60%, transparent); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: .3em; text-align: center; line-height: 1.2; pointer-events: none; }
+.spawn-zone small { font-size: .6em; }
 .tok { position: absolute; border-radius: 50%; border: solid var(--rim, #888); background: #222; overflow: visible; display: grid; place-items: center; pointer-events: auto; cursor: grab; box-shadow: 0 2px 6px #000a; touch-action: none; }
 .pv-toks .tok { pointer-events: none; }
 .tok img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
@@ -1220,7 +1222,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-211344';
+const APP_BUILD = '20261210-224545';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2139,6 +2141,12 @@ function gridSvg(m, id, force) {
     + `<rect width="${W}" height="${H}" fill="url(#grid-${id})" opacity="${g.o}"${!g.on ? ' stroke-dasharray="4 4"' : ''} pointer-events="none"/>`;
 }
 // Move a token onto the grid: tokens an odd number of squares wide sit in a square, even ones on a corner.
+/* Spawn area: a strip left of the map picture (x < 0) where tokens wait. Only the GM sees it and what's in it. */
+function spawnW(m) {
+  const W = m.w || 1000, H = m.h || 1000, g = m.grid, want = Math.max(W, H) * 0.15;
+  return g ? g.s * Math.max(3, Math.ceil(want / g.s)) : Math.round(want);
+}
+const inSpawn = t => t.x < 0;
 function snapTok(m, t) {
   const g = m.grid; if (!g || !g.snap) return;
   const n = Math.max(1, Math.round(t.s / g.s)), half = n % 2 ? 0.5 : 0;
@@ -2182,7 +2190,7 @@ const pxPerFt = m => { const g = m.grid || defaultGrid(m); return g.s / (g.ft ||
 function lightSources(m) {
   const L = m.light; if (!L) return [];
   const src = (x, y, v) => ({ x, y, b: v.b, d: v.d, ...(lightCol(v.c) ? { c: v.c } : {}) });
-  return [...(L.lights || []).map(x => src(x.x, x.y, x)), ...(m.tokens || []).filter(t => t.lt).map(t => src(t.x, t.y, t.lt))];
+  return [...(L.lights || []).map(x => src(x.x, x.y, x)), ...(m.tokens || []).filter(t => t.lt && t.x >= 0).map(t => src(t.x, t.y, t.lt))];
 }
 // Where a ray from (cx, cy) at angle a first meets a wall, up to R away.
 function rayHit(walls, cx, cy, a, R) {
@@ -2289,10 +2297,12 @@ function makeViewer(stage, canvas) {
     const s = Math.max(v.fitS * 0.5, Math.min(v.fitS * 12, Math.min(r.width / vw.vw, r.height / vw.vh)));
     v.s = s; v.x = r.width / 2 - vw.cx * s; v.y = r.height / 2 - vw.cy * s; v.apply(); };
   v.size = (w, h) => { v.w = w; v.h = h; canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; };
+  v.padL = 0;  // map pixels left of the picture that Fit also shows (the GM's spawn area)
   v.fit = () => {
     const r = stage.getBoundingClientRect(); if (!r.width || !r.height) return;
-    v.fitS = Math.min(r.width / v.w, r.height / v.h); v.s = v.fitS;
-    v.x = (r.width - v.w * v.s) / 2; v.y = (r.height - v.h * v.s) / 2; v.apply();
+    const w = v.w + v.padL;
+    v.fitS = Math.min(r.width / w, r.height / v.h); v.s = v.fitS;
+    v.x = (r.width - w * v.s) / 2 + v.padL * v.s; v.y = (r.height - v.h * v.s) / 2; v.apply();
   };
   v.toImage = e => { const r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left - v.x) / v.s, y: (e.clientY - r.top - v.y) / v.s }; };
   const local = e => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
