@@ -824,9 +824,22 @@ button.cb-pic { cursor: zoom-in; }
 .pv-hdr[hidden], .app:not([data-role="player"]) .pv-hdr { display: none !important; }
 .hdr-map { font-family: var(--display); font-weight: 400; font-size: 1.15rem; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 12px; border-left: 1px solid var(--line); }
 #pvFitBtn { flex: none; min-height: 36px; }
-@media (max-width: 640px) {
-  /* Phones: on the map, the map's name takes the app title's place. */
+/* Phones (and phones turned sideways): on the map, the map's name takes the app title's place. */
+@media (max-width: 900px), (max-height: 520px) {
   .app[data-role="player"]:has(.player-view.map-mode) .brand h1 { display: none; }
+  .app[data-role="player"]:has(.player-view.map-mode) .hdr-map { padding-left: 0; border-left: 0; color: var(--accent); }
+}
+/* Phones sideways: a slimmer top bar, so the map gets the height */
+@media (max-height: 520px) {
+  .app[data-role="player"]:has(.player-view.map-mode) .top { padding-top: 6px; padding-bottom: 6px; }
+  .app[data-role="player"] main.player-view.map-mode { padding-bottom: 6px; }
+  .player-view.map-mode .pv-map { padding-top: 6px; }
+}
+.pv-nomap { flex: 1; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius); }
+.pv-nomap svg { width: 44px; height: 44px; opacity: .6; }
+.pv-nomap h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 1.4rem; color: var(--ink); }
+.pv-nomap p { margin: 0; max-width: 28em; }
+@media (max-width: 640px) {
   .hdr-map { padding-left: 0; border-left: 0; font-size: 1.05rem; color: var(--accent); }
   .top { gap: 8px; }
   .pv-switch .seg button { padding: 0 10px; }
@@ -1142,7 +1155,12 @@ button.cb-pic { cursor: zoom-in; }
 
   <main class="pane gutter player-view" id="playerView" aria-label="Initiative order">
     <section class="pv-map" id="pvMap" hidden>
-      <div class="pv-map-body">
+      <div class="pv-nomap" id="pvNoMap" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+        <h3>No live map</h3>
+        <p>The GM isn’t showing a map right now. It appears here as soon as they send one.</p>
+      </div>
+      <div class="pv-map-body" id="pvMapBody">
         <div class="map-stage" id="pvStage"><div class="map-canvas" id="pvCanvas"><img id="pvMapImg" alt="" draggable="false"><svg id="pvSvg" xmlns="http://www.w3.org/2000/svg"></svg><div class="map-toks pv-toks" id="pvToks"></div></div><div class="map-tip" hidden></div><div class="pv-measure-chip" id="pvMeasureChip" hidden></div></div>
         <aside class="pv-pin" id="pvPinNote" aria-label="Pin" aria-live="polite" hidden>
           <div class="pv-pin-head">
@@ -1914,7 +1932,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-142124';
+const APP_BUILD = '20261210-144419';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4366,7 +4384,8 @@ function showPlayers() {
     renderPlayerView(null);
     startJoin();
     SITE.watchPlayers(d => { reloadIfOutdated(d); renderPlayerView(d); });
-    if (SITE.watchMap) SITE.watchMap(d => { reloadIfOutdated(d); setPvMap(d && d.map); });
+    if (SITE.watchMap) SITE.watchMap(d => { reloadIfOutdated(d); pvMapSeen(d); });
+    setInterval(pvMapCheck, 15000);
     return;
   }
   const pub = readPub();
@@ -5994,8 +6013,16 @@ function hitMark(m, marks, pt, scale) {
   }
   return null;
 }
+let dmDrawnS = 1, dmZoomT = 0;
+function dmZoomRedraw() {
+  // only while something measured is on the map (its labels are sized for the screen)
+  if (dmZoomT || !dmViewer || Math.abs(Math.log(dmViewer.s / dmDrawnS)) < 0.08) return;
+  const m = curMap(); if (!m || !(state.ruler || state.area || playerMeasures(m).length)) return;
+  dmZoomT = setTimeout(() => { dmZoomT = 0; drawDmMarks(); }, 40);
+}
 function drawDmMarks(extra, fogPreview) {
   const m = curMap(); if (!m) return;
+  dmDrawnS = dmViewer ? dmViewer.s : 1;
   // The DM sees fog as a shade under their marks (so marks stay editable); fogPreview = fog with the step being drawn.
   $('#mapSvg').innerHTML = gridSvg(m, 'dm', state.gridAdjust) + fogSvg(fogPreview ? { ...m, fog: fogPreview } : m, true, 'dm') + marksSvg(m, m.marks, true) + (extra || '') + (state.mapTool === 'ruler' ? rulerSvg(m) : '') + (state.mapTool === 'area' ? areaSvg(m) : '')
     + playerMeasures(m).map(d => measureDraw(d, 1 / (dmViewer ? dmViewer.s : 1))).join('');
@@ -6034,7 +6061,7 @@ function renderMapWork() {
   if (!dmViewer) {
     dmViewer = makeViewer($('#mapStage'), $('#mapCanvas')); dmViewer.tool = dmTool(); dmViewer.onTap = pt => { if (state.selTok) { state.selTok = null; drawDmTokens(); } editMarkAt(pt); };
     // Sync view: each pan/zoom goes to the players (a few times a second at most) while this map is on their screen.
-    dmViewer.onChange = () => { if (state.mapSync && state.shownMap && state.shownMap.id === state.mapId) viewPushSoon(); };
+    dmViewer.onChange = () => { if (state.mapSync && state.shownMap && state.shownMap.id === state.mapId) viewPushSoon(); dmZoomRedraw(); };
     // Polygon fog tool: a line follows the pointer; double-click or Enter closes the shape, Esc cancels it.
     $('#mapStage').addEventListener('pointermove', e => { if (!e.buttons) dmViewer.tool.hover(e); });
     // Mouse hover over a pin: its label as a tooltip (tokens show their name from the browser's own tooltip).
@@ -6367,7 +6394,7 @@ function pushMapSoon(delay = 300) {
   if (!SITE || !state.db || !state.canWrite) return;  // claude.ai: the map goes out with the player page (Send, Next, rolls…)
   clearTimeout(mapPushT);
   mapPushT = setTimeout(async () => {
-    try { const map = publicMap(); mapSentKey = JSON.stringify(map); await state.db.doc('public/map').set({ map, at: Date.now(), build: APP_BUILD }); }
+    try { const map = publicMap(); mapSentKey = JSON.stringify(map); mapPushedAt = Date.now(); await state.db.doc('public/map').set({ map, at: Date.now(), build: APP_BUILD }); }
     catch { toast('Couldn’t update the players’ map. Try Send again.'); }
   }, delay);
 }
@@ -6394,10 +6421,17 @@ function pvMeasureData(m) {
   return d ? { ...d, map: m.id } : null;
 }
 function pvSvgHtml(m) {
-  const k = 1 / (pvViewer && (pvViewer.fitS || pvViewer.s) || 1), mine = state.me ? state.me.heroId : null;
+  const k = 1 / (pvViewer && pvViewer.s || 1), mine = state.me ? state.me.heroId : null;
+  pvDrawnS = pvViewer ? pvViewer.s : 1;
   const others = (Array.isArray(m.pmeasures) ? m.pmeasures : []).filter(d => d && d.hero !== mine).map(d => measureDraw(cleanMeasure(d, d.who), k)).join('');
   return gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false) + fogSvg(m, false, 'pv')  // fog on top: it hides marks too
     + measureDraw(cleanMeasure(m.measure, ''), k) + others + measureDraw(pvMeasureData(m), k);
+}
+// Measurement labels and lines are sized for the screen: redraw them after zooming (once per frame at most).
+let pvDrawnS = 1, pvZoomT = 0;
+function pvZoomRedraw() {
+  if (pvZoomT || !pvViewer || Math.abs(Math.log(pvViewer.s / pvDrawnS)) < 0.08) return;
+  pvZoomT = setTimeout(() => { pvZoomT = 0; const m = state.pvMapData; if (m && !$('#pvMap').hidden) $('#pvSvg').innerHTML = pvSvgHtml(m); }, 40);
 }
 function pvDrawMeasure() {
   const m = state.pvMapData; if (!m) return;
@@ -6514,6 +6548,22 @@ function pvMoveTool() {
     cancel() { if (d) { const x = d; d = null; if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; } else pvDrawToks(); } }
   };
 }
+/* Website: the GM's app re-sends the map at least once a minute while it's live. A map that hasn't been re-sent for
+   a while means the GM's screen is closed: players see "No live map" instead of an old map. Times are from this
+   device's clock (when each update arrived), so a phone whose clock is off doesn't matter; only the first update
+   after opening is judged by the time the GM's app wrote on it. */
+const PV_MAP_STALE = 150000;
+let pvMapDoc, pvMapFreshAt = 0;
+function pvMapSeen(d) {
+  const first = pvMapDoc === undefined;
+  pvMapDoc = d || null;
+  pvMapFreshAt = d && d.map ? (first ? Math.min(Date.now(), +d.at || 0) : Date.now()) : 0;
+  pvMapCheck(true);
+}
+function pvMapCheck(force) {
+  const live = !!(pvMapDoc && pvMapDoc.map && Date.now() - pvMapFreshAt < PV_MAP_STALE);
+  if (force === true || live !== !!state.pvMapData) setPvMap(live ? pvMapDoc.map : null);
+}
 function setPvMap(d) {
   if (d && d.lang && state.role === 'player' && !state.previewPlayer && d.lang !== LANG) setLang(d.lang, false);
   state.pvMapData = d && d.image ? d : null;
@@ -6523,23 +6573,24 @@ function setPvMap(d) {
   if (state.pvMapData && state.pvMapData.sentAt && state.pvMapData.sentAt > state.pvSeenSent && !state.previewPlayer) {
     state.pvSeenSent = state.pvMapData.sentAt; ss.set('pv-map-sent', state.pvSeenSent); state.pvTab = 'map';
   }
-  if (!state.pvMapData && state.pvTab === 'map') state.pvTab = 'init';
+  if (!state.pvMapData && state.pvTab === 'map' && !SITE) state.pvTab = 'init';  // website: the Map tab says "No live map"
   renderPvTab();
 }
 function renderPvTab() {
-  const has = !!state.pvMapData, onMap = has && state.pvTab === 'map';
-  $('#pvSwitch').hidden = !has;
+  const has = !!state.pvMapData, onMap = (has || !!SITE) && state.pvTab === 'map';
+  $('#pvSwitch').hidden = !(has || SITE);
   document.querySelectorAll('[data-pvtab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pvtab === (onMap ? 'map' : 'init'))));
   $('#playerView').classList.toggle('map-mode', onMap);
   $('#pvMap').hidden = !onMap;
-  $('#pvMapName').hidden = $('#pvFitBtn').hidden = !onMap;
+  $('#pvMapName').hidden = $('#pvFitBtn').hidden = !(onMap && has);
+  $('#pvNoMap').hidden = !(onMap && !has); $('#pvMapBody').hidden = !has;
   renderPvTools();
-  if (!onMap) return;
+  if (!onMap || !has) return;
   const m = state.pvMapData;
   $('#pvMapName').textContent = m.name || 'Map';
   if (!pvViewer) {
     pvViewer = makeViewer($('#pvStage'), $('#pvCanvas'));
-    pvViewer.tool = pvMoveTool();
+    pvViewer.tool = pvMoveTool(); pvViewer.onChange = pvZoomRedraw;
     // Mouse hover: token names and pin labels as a tooltip (nothing under fog).
     pvViewer.onHover = pt => {
       const cur = state.pvMapData; if (!cur) return;
@@ -6872,12 +6923,14 @@ document.addEventListener('paste', e => {
   if (f) { e.preventDefault(); tokUpload(f); }
 });
 // Website: the players' map follows changes that affect it (e.g. a linked monster hidden or shown) on its own.
-let mapSentKey = null;
+let mapSentKey = null, mapPushedAt = 0;
 function checkMapScreen() {
   if (!SITE || !state.shownMap || state.role !== 'dm' || !state.canWrite || !state.db || !state.loaded) return;
   const k = JSON.stringify(publicMap());
   if (mapSentKey === null) { mapSentKey = k; return; }
   if (k !== mapSentKey) { mapSentKey = k; pushMapSoon(150); }
+  // still live: say so once a minute, so players can tell an open GM screen from a closed one
+  else if (k !== 'null' && Date.now() - mapPushedAt > 60000) { mapPushedAt = Date.now(); pushMapSoon(0); }
 }
 
 /* ---------- website: each group has its own player link ----------
@@ -7527,7 +7580,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "New version available · Reload": "Nova versão disponível · Recarregar", "Me": "Eu", "Who sees my measurements": "Quem vê minhas medições", "Measure": "Medir", "Measure: a ruler, or spell areas (line, cone, cube, sphere, emanation) that show which squares and tokens are caught (needs a grid)": "Medir: uma régua, ou áreas de magia (linha, cone, cubo, esfera, emanação) que mostram quais quadrados e tokens são atingidos (precisa de grade)", "Ruler: drag from one square to another to measure the distance": "Régua: arraste de um quadrado a outro para medir a distância", "Measuring needs a grid. Tap Grid or Adjust grid first.": "Medir precisa de uma grade. Toque em Grade ou Ajustar grade antes.", "Line": "Linha", "Cone": "Cone", "Cube": "Cubo",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "No live map": "Nenhum mapa ao vivo", "The GM isn’t showing a map right now. It appears here as soon as they send one.": "O mestre não está mostrando um mapa agora. Ele aparece aqui assim que for enviado.", "New version available · Reload": "Nova versão disponível · Recarregar", "Me": "Eu", "Who sees my measurements": "Quem vê minhas medições", "Measure": "Medir", "Measure: a ruler, or spell areas (line, cone, cube, sphere, emanation) that show which squares and tokens are caught (needs a grid)": "Medir: uma régua, ou áreas de magia (linha, cone, cubo, esfera, emanação) que mostram quais quadrados e tokens são atingidos (precisa de grade)", "Ruler: drag from one square to another to measure the distance": "Régua: arraste de um quadrado a outro para medir a distância", "Measuring needs a grid. Tap Grid or Adjust grid first.": "Medir precisa de uma grade. Toque em Grade ou Ajustar grade antes.", "Line": "Linha", "Cone": "Cone", "Cube": "Cubo",
   "Sphere / cylinder": "Esfera / cilindro", "Emanation": "Emanação", "Radius": "Raio", "Distance": "Distância", "Side": "Lado", "Length": "Comprimento", "Width": "Largura",
   "Area shape": "Forma da área", "Which squares an area hits": "Quais quadrados uma área atinge", "Hit: half a square": "Atinge: meio quadrado", "Hit: any part": "Atinge: qualquer parte",
   "A square is hit when the area covers at least half of it (DMG rule)": "Um quadrado é atingido quando a área cobre pelo menos metade dele (regra do Guia do Mestre)",
