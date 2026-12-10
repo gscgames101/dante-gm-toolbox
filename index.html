@@ -855,9 +855,20 @@ button.cb-pic { cursor: zoom-in; }
 .map-head { grid-template-rows: auto 1fr; }
 .map-head > .map-bar { min-height: 54px; box-sizing: border-box; }
 .map-head > .map-send-col { grid-column: 2; grid-row: 1 / span 2; align-self: start; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px 8px; }
-/* The column takes no height in the header: its buttons hang down over the map instead of making the header tall. */
-@media (min-width: 641px) { .map-head > .map-send-col { height: 0; box-sizing: content-box; position: relative; z-index: 20; } }
 .map-send-row { display: flex; gap: 6px; }
+/* No header box: the map fills the whole area and the title, tools and buttons float on it.
+   Only the controls take clicks; the gaps between them pass through to the map. Each group sits on its own small dark pill. */
+.map-work { position: relative; }
+.map-head { position: absolute; top: 0; left: 0; right: 0; z-index: 20; border-bottom: 0; pointer-events: none; }
+.map-head :is(.map-bar, .map-tools, .fog-row, .grid-row, .map-send-col, .map-send-row, .map-side-btns, h2) { pointer-events: none; }
+.map-head :is(button, input, select, label, .seg, .fog-tools, .tok-bar, .area-bar, .grid-tools, .pv-vis, .live-tag) { pointer-events: auto; }
+.map-bar h2 { flex: 0 1 auto; }
+.map-head :is(.map-title, .seg, .btn.ghost, .fog-tools, .tok-bar, .area-bar, .grid-tools, .pv-vis) { background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: 0 2px 10px #0009; }
+.map-head .map-title { margin-left: 0; padding: 0 10px; border-color: var(--line); }
+.map-head :is(.fog-tools, .area-bar, .pv-vis) { padding: 4px 8px; border-radius: 10px; }
+.map-head .btn:not(.ghost) { box-shadow: 0 2px 10px #0009; }
+@media (max-width: 640px) { .map-tools > .seg { flex-wrap: wrap; max-width: 100%; } }
+.map-head .fog-tools .seg, .map-head .pv-vis .seg, .map-head .fog-tools .btn.ghost, .map-head .grid-tools .btn.ghost { box-shadow: none; }
 .map-side-btns { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
 .map-side-btns[hidden] { display: none; }
 @media (max-width: 640px) {
@@ -2050,7 +2061,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-200458';
+const APP_BUILD = '20261210-201158';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
