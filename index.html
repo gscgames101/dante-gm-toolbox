@@ -831,7 +831,12 @@ button.cb-pic { cursor: zoom-in; }
 .grid-colors button { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--sw); box-shadow: 0 0 0 1px var(--line); }
 .grid-colors button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
 #gridToggle[aria-pressed="true"], #gridSnap[aria-pressed="true"], #gridAdjustBtn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.map-send-col { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.map-send-col { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: max-content; min-width: 190px; }
+/* Everything in the column: the same width (the widest one's) and height. */
+.map-send-col .btn, .map-send-col .seg button { min-height: 34px; height: 34px; white-space: nowrap; }
+.map-send-row > .btn { flex: 1; }
+.map-send-col .pv-vis .seg { flex: 1; }
+.map-send-col .pv-vis .seg button { flex: 1; }
 .map-send-col .pv-vis[hidden] { display: none; }
 .notes-menu { position: fixed; z-index: 70; display: grid; gap: 10px; justify-items: start; padding: 12px; max-width: min(92vw, 380px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px #000a; }
 .notes-menu[hidden] { display: none; }
@@ -848,7 +853,8 @@ button.cb-pic { cursor: zoom-in; }
 @media (max-width: 640px) {
   .map-head { grid-template-columns: 1fr; }
   .map-head > .map-send-col { grid-column: 1; grid-row: 2; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; padding: 0 16px 8px; }
-  .map-head > .map-send-col { min-width: 0; }
+  .map-head > .map-send-col { min-width: 0; width: auto; }
+  .map-send-col .pv-vis .seg { flex: none; }
   .map-side-btns { flex-direction: row; flex-wrap: wrap; width: auto; }
 }
 .map-colors { display: flex; gap: 5px; flex-wrap: wrap; }
@@ -1218,7 +1224,7 @@ button.cb-pic { cursor: zoom-in; }
               </span>
             </div>
             <div class="map-side-btns" id="mapSideBtns">
-              <button type="button" class="btn small ghost" data-act="map-fit">Fit</button>
+              <button type="button" class="btn small" data-act="map-fit" title="Fit the whole map on screen">Fit</button>
               <button type="button" class="btn small" data-act="map-sync" id="mapSyncBtn" aria-pressed="false" title="Players' map follows your zoom and position while it's on their screen">Sync view: off</button>
               <button type="button" class="btn small" data-act="map-add-token" title="Put a token on the map (drag it with the Move tool)">+ Token</button>
             </div>
@@ -2037,7 +2043,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-182357';
+const APP_BUILD = '20261210-183617';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
