@@ -1864,7 +1864,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-122817';
+const APP_BUILD = '20261210-124348';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -6364,10 +6364,17 @@ const cleanToks = a => (Array.isArray(a) ? a : []).filter(t => t && typeof t.id 
   .map(t => ({ id: t.id, tid: t.tid, x: Math.round(t.x), y: Math.round(t.y), s: Math.max(4, Math.round(t.s)) }));
 const tokLib = id => state.tokens.find(t => t.id === id);
 // Placed tokens with their library details (DM side). hidden = linked to a hidden monster.
+// Which fighter a library token stands for: its link, else the hero whose token it is (if that hero is in the fight).
+function tokFighter(L) {
+  if (!L) return null;
+  const c = L.link ? encFind(L.link) : null; if (c) return c;
+  const h = (state.heroes || []).find(x => x.tokenId === L.id);
+  return h ? state.enc.list.find(x => x.kind === 'pc' && x.heroId === h.id) || null : null;
+}
 function resolveTokens(m) {
   return (m.tokens || []).map(t => {
     const L = tokLib(t.tid); if (!L) return null;
-    const c = L.link ? encFind(L.link) : null;
+    const c = tokFighter(L);
     return { id: t.id, x: t.x, y: t.y, s: t.s, name: L.name, img: L.thumb || L.image, rim: L.rim, link: c ? c.id : '', hidden: !!(c && c.hidden) };
   }).filter(Boolean);
 }
@@ -6677,8 +6684,8 @@ function applySeatMoves(code, list) {
     const m = state.maps.find(x => x.id === state.shownMap.id); if (!m) continue;
     const cur = encFind(state.enc.turnId);
     if (!cur || cur.kind !== 'pc' || cur.hidden || cur.heroId !== seat.heroId || mv.turn !== cur.id) continue;
-    const t = (m.tokens || []).find(x => x.id === mv.tok), L = t && tokLib(t.tid);
-    if (!t || !L || L.link !== cur.id) continue;
+    const t = (m.tokens || []).find(x => x.id === mv.tok), L = t && tokLib(t.tid), f = tokFighter(L);
+    if (!t || !f || f.id !== cur.id) continue;
     const W = m.w || 1000, H = m.h || 1000, x = +mv.x, y = +mv.y;
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
     const before = mapSnap(m);
