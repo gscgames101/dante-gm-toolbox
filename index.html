@@ -1864,7 +1864,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-124348';
+const APP_BUILD = '20261210-130720';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -6649,6 +6649,17 @@ state.tableGroup = null; state.seats = {}; state.pvGroup = null; state.me = null
 const seatSubs = {};
 const tableG = () => state.groups.find(g => g.id === state.tableGroup) || null;
 const seatOnline = s => !!s && Date.now() - (s.seen || 0) < 150000;
+// A player whose screen hasn't checked in for 15 minutes has left: free their hero (only the GM's app can).
+const SEAT_TIMEOUT = 15 * 60000, seatFreeing = new Set();
+function freeStaleSeats() {
+  if (!SITE || state.role !== 'dm' || !state.canWrite) return;
+  for (const [code, list] of Object.entries(state.seats || {})) for (const s of list || []) {
+    const key = code + '/' + s.heroId, last = Math.max(+s.seen || 0, +s.at || 0);
+    if (!last || Date.now() - last < SEAT_TIMEOUT || seatFreeing.has(key)) continue;
+    seatFreeing.add(key);
+    SITE.releaseSeat(code, s.heroId).catch(() => {}).finally(() => setTimeout(() => seatFreeing.delete(key), 60000));
+  }
+}
 function seatFor(heroId) { const g = tableG(); return g && g.playerCode ? (state.seats[g.playerCode] || []).find(s => s.heroId === heroId) : null; }
 function applyTable() { if (!SITE) return; const g = tableG(); SITE.setTable(g && g.playerCode ? g.playerCode : null); paintSeats(); }
 async function ensureGroupCode(g) {
@@ -6764,6 +6775,10 @@ async function resetGroupLink() {
 
 /* --- the player's side: join with a name and a hero, then "your turn" on their screen --- */
 let joinRoster, joinSeats, joinPick = null, joinBusy = false;
+// Players join each time they open the link: a seat left from an earlier visit is freed first (name and last
+// hero come pre-filled). Leaving the page frees it too, and the GM's app frees seats silent for 15 minutes.
+let joinFresh = true, joinAutoPicked = false;
+const joinFreeing = new Set();
 async function startJoin() {
   const code = SITE.linkCode();
   const uid = await SITE.playerAuth();
@@ -6774,9 +6789,16 @@ async function startJoin() {
     return;
   }
   SITE.watchRoster(r => { joinRoster = r; if (r && r.lang && r.lang !== LANG) setLang(r.lang, false); renderJoin(); });
-  SITE.watchSeats(code, s => { joinSeats = s; renderJoin(); });
+  SITE.watchSeats(code, s => {
+    if (joinFresh) {
+      joinFresh = false;
+      for (const x of s.filter(x => x.uid === uid)) { joinFreeing.add(x.heroId); SITE.releaseSeat(code, x.heroId).catch(() => {}).finally(() => joinFreeing.delete(x.heroId)); }
+    }
+    joinSeats = s.filter(x => !(x.uid === uid && joinFreeing.has(x.heroId))); renderJoin();
+  });
   setInterval(seatHeartbeat, 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') seatHeartbeat(); });
+  addEventListener('pagehide', () => { if (state.me) SITE.releaseSeat(code, state.me.heroId).catch(() => {}); });
 }
 function seatHeartbeat() { if (state.me) SITE.seatSeen(SITE.linkCode(), state.me.heroId).catch(() => {}); }
 function renderJoin(err) {
@@ -6793,13 +6815,15 @@ function renderJoin(err) {
   if (state.me) { $('#pvMeName').textContent = state.me.name; $('#pvMeHero').textContent = state.me.hero || '—'; }
   if (now !== before) renderPlayerView(state.pvLast || null);
   view.hidden = !!state.me;
-  if (state.me) return;
+  if (state.me) { joinAutoPicked = false; return; }
   const gone = !joinRoster || !!err;
   $('#joinGroup').textContent = joinRoster ? joinRoster.group : '';
   $('#joinForm').hidden = gone; $('#joinGone').hidden = !gone;
   if (gone) { $('#joinGone').textContent = err || 'This player link doesn’t work any more. Ask your GM for the new one.'; return; }
   const nm = $('#joinName');
-  if (!nm.value) { const saved = ls.get('pb-seat-' + code, null); if (saved && saved.name) nm.value = saved.name; }
+  const saved = ls.get('pb-seat-' + code, null);
+  if (!nm.value && saved && saved.name) nm.value = saved.name;
+  if (!joinAutoPicked && !joinPick && saved && saved.heroId) { joinAutoPicked = true; joinPick = saved.heroId; }  // their last hero, ready to rejoin
   if (joinPick && (!heroes.some(h => h.id === joinPick) || (joinSeats || []).some(s => s.heroId === joinPick && s.uid !== uid))) joinPick = null;
   $('#joinHeroes').innerHTML = heroes.length ? heroes.map(h => {
     const s = (joinSeats || []).find(x => x.heroId === h.id && x.uid !== uid);
@@ -6825,7 +6849,7 @@ async function joinTable(e) {
 async function changeCharacter() {
   if (!state.me) return;
   const code = SITE.linkCode(), id = state.me.heroId;
-  joinPick = null;
+  joinPick = null; joinAutoPicked = true;
   try { await SITE.releaseSeat(code, id); } catch { toast('Couldn’t leave that character. Try again.'); }
 }
 
@@ -7598,7 +7622,7 @@ state.shownMap = ls.get('pb-shown-map', null);
 setTab(['init', 'maps', 'tokens', 'heroes'].includes(ls.get('pb-tab', 'bestiary')) ? ls.get('pb-tab', 'bestiary') : 'bestiary');
 renderEncounter();
 setupFullscreen();
-if (SITE) { setInterval(() => { checkPlayersScreen(); checkMapScreen(); checkRosters(); }, 1000); setInterval(() => { paintSeats(); if (!document.getElementById('pvSheet').hidden && state.role === 'dm') renderTableSheet(); }, 30000); }
+if (SITE) { setInterval(() => { checkPlayersScreen(); checkMapScreen(); checkRosters(); }, 1000); setInterval(() => { freeStaleSeats(); paintSeats(); if (!document.getElementById('pvSheet').hidden && state.role === 'dm') renderTableSheet(); }, 30000); }
 if (!playerLink) restoreScreen();
 if (playerLink) showPlayers(); else connect();
 })();
