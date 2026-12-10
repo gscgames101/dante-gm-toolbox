@@ -21,6 +21,7 @@
   const fs = firebase.firestore();
   fs.settings({ ignoreUndefinedProperties: true, merge: true });
 
+  let authErr = null;
   const signedIn = new Promise(res => { const off = auth.onAuthStateChanged(u => { off(); res(u); }); });
   const code6 = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; return [...crypto.getRandomValues(new Uint8Array(8))].map(b => a[b % a.length]).join(''); };
 
@@ -219,9 +220,10 @@
     watchSeats: (code, cb) => fs.collection(`play/${code}/seats`).onSnapshot(s => cb(s.docs.map(d => ({ ...d.data(), heroId: d.id }))), () => cb([])),
     releaseSeat: (code, heroId) => fs.doc(`play/${code}/seats/${heroId}`).delete(),
     // the player's side: an anonymous account per device, so a seat can only be changed by whoever took it
+    playerAuthError: () => authErr,  // why the guest sign-in failed (e.g. auth/admin-restricted-operation: Anonymous sign-in is off)
     async playerAuth() {
       await signedIn;
-      if (!auth.currentUser) { try { await auth.signInAnonymously(); } catch { return null; } }
+      if (!auth.currentUser) { try { await auth.signInAnonymously(); } catch (e) { authErr = (e && e.code) || 'unknown'; return null; } }
       return auth.currentUser.uid;
     },
     watchRoster: cb => { const c = linkCode(); if (!c) { cb(null); return () => {}; } return playDoc(c, 'roster').onSnapshot(s => cb(s.exists ? s.data() : null), () => cb(null)); },
