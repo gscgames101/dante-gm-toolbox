@@ -1103,6 +1103,10 @@ button.cb-pic { cursor: zoom-in; }
             <button type="button" data-act="notes-menu" id="notesBtn" aria-pressed="false" aria-expanded="false" aria-haspopup="true" title="Pins, drawing, paint and text, with colour and size">Notes ▾</button>
             <button type="button" data-mtool="erase" aria-pressed="false" title="Tap a mark to delete it">Erase</button>
             <button type="button" data-mtool="measure" aria-pressed="false" title="Measure: a ruler, or spell areas (line, cone, cube, sphere, emanation) that show which squares and tokens are caught (needs a grid)">Rulers</button>
+            <button type="button" data-mpanel="grid" aria-pressed="false" title="Grid lines, snapping and square size">Grid</button>
+            <button type="button" data-mpanel="fog" aria-pressed="false" title="Fog of war, auto-reveal and line of sight">Fog</button>
+            <button type="button" data-mpanel="light" aria-pressed="false" title="Darkness and lights">Light</button>
+            <button type="button" data-mpanel="walls" aria-pressed="false" title="Walls and doors: they block light and sight">Walls</button>
           </div>
           <div class="notes-menu" id="notesMenu" role="menu" hidden>
             <div class="seg" role="group" aria-label="Note tool">
@@ -1122,12 +1126,6 @@ button.cb-pic { cursor: zoom-in; }
             </div>
           </div>
           <button type="button" class="btn small ghost" data-act="map-undo" id="mapUndo" disabled>↶ Undo</button>
-          <div class="seg map-panels" role="tablist" aria-label="Map layers">
-            <button type="button" role="tab" data-mpanel="grid" aria-selected="false" title="Grid lines, snapping and square size">Grid</button>
-            <button type="button" role="tab" data-mpanel="fog" aria-selected="false" title="Fog of war, auto-reveal and line of sight">Fog</button>
-            <button type="button" role="tab" data-mpanel="light" aria-selected="false" title="Darkness and lights">Light</button>
-            <button type="button" role="tab" data-mpanel="walls" aria-selected="false" title="Walls and doors: they block light and sight">Walls</button>
-          </div>
           <div class="fog-row" id="fogRow">
             <button type="button" class="btn small" data-panel="fog" data-act="fog-toggle" id="fogToggle" aria-pressed="false" title="Hide the map from players and reveal it room by room">Fog: off</button>
             <span class="fog-tools" data-panel="fog" id="fogTools" hidden>
@@ -2060,7 +2058,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-190809';
+const APP_BUILD = '20261210-191153';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -5071,10 +5069,10 @@ document.addEventListener('click', async ev => {
   if (t.dataset.tokpick) { placeToken(t.dataset.tokpick); return; }
   if (t.dataset.herorim && state.heroEd) { state.heroEd.genRim = t.dataset.herorim; renderHeroDlg(); return; }
   if (t.dataset.tokrim && state.tokEd) { state.tokEd.rim = t.dataset.tokrim; renderTokDlg(); return; }
+  if (t.dataset.mtool && !(PANEL_TOOLS[state.mapPanel] || /$^/).test(t.dataset.mtool)) { state.mapPanel = ''; ls.set('pb-map-panel', ''); }  // Move, Notes, Erase, Rulers close the open tab
   if (t.dataset.mpanel) {  // Grid | Fog | Light | Walls tabs; the open tab again folds the controls away
     state.mapPanel = state.mapPanel === t.dataset.mpanel ? '' : t.dataset.mpanel; ls.set('pb-map-panel', state.mapPanel);
-    const own = { grid: /^grid-fit$/, fog: /^(reveal|hide)-/, light: /^light$/, walls: /^(wall|door)$/ };
-    if (Object.entries(own).some(([k, re]) => k !== state.mapPanel && re.test(state.mapTool))) { if (dmViewer) dmViewer.tool.cancelPoly(); state.mapTool = 'move'; }
+    if (!(PANEL_TOOLS[state.mapPanel] || /$^/).test(state.mapTool)) { if (dmViewer) dmViewer.tool.cancelPoly(); state.mapTool = 'move'; state.ruler = null; state.area = null; }
     renderMapWork(); return;
   }
   if (t.dataset.mtool) {
@@ -5436,7 +5434,7 @@ function setMapListOff(off) {
   ls.set('pb-maplist-off', off ? '1' : '');
 }
 setMapListOff(ls.get('pb-maplist-off', '') === '1');
-state.mapPanel = ls.get('pb-map-panel', 'grid');
+state.mapPanel = ls.get('pb-map-panel', '');
 $('#trayToggle').addEventListener('click', e => {
   const more = $('#trayMore'); more.hidden = !more.hidden;
   e.currentTarget.setAttribute('aria-expanded', String(!more.hidden));
@@ -6545,6 +6543,8 @@ function drawDmMarks(extra, fogPreview) {
 }
 
 /* --- the DM's workspace --- */
+// The tools that belong to each tab of the map tool bar.
+const PANEL_TOOLS = { grid: /^grid-fit$/, fog: /^(reveal|hide)-/, light: /^light$/, walls: /^(wall|door)$/ };
 const NOTE_TOOLS = { pin: 'Pin', pen: 'Pen', paint: 'Paint', text: 'Text' };
 function renderMapWork() {
   const m = curMap();
@@ -6555,7 +6555,7 @@ function renderMapWork() {
   $('#mapLive').hidden = !live; $('#mapStopBtn').hidden = !live;
   $('#mapSendBtn').textContent = live ? 'Send again' : 'Send to players';
   $('#mapSendBtn').hidden = $('#mapTools').hidden = $('#mapVisSeg').hidden = $('#mapSideBtns').hidden = !state.canWrite;
-  document.querySelectorAll('[data-mtool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mtool === state.mapTool || (b.dataset.mtool === 'measure' && isMeasureTool(state.mapTool)))));
+  document.querySelectorAll('[data-mtool]').forEach(b => b.setAttribute('aria-pressed', String((!state.mapPanel || !!b.closest('[data-panel]')) && (b.dataset.mtool === state.mapTool || (b.dataset.mtool === 'measure' && isMeasureTool(state.mapTool))))));
   document.querySelectorAll('[data-msize]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.msize === state.mapSize)));
   document.querySelectorAll('[data-mvis]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mvis === state.mapVis)));
   $('#mapColors').innerHTML = MAP_COLORS.map(c => `<button type="button" role="radio" data-mcolor="${c}" aria-checked="${state.mapColor === c}" aria-label="${c}" style="--sw:${c}"></button>`).join('');
@@ -6575,7 +6575,10 @@ function renderMapWork() {
   const darkOn = !!(m.light && m.light.on);
   if (!darkOn && state.mapTool === 'light') state.mapTool = 'move';  // lighting tools only while darkness is on
   // Grid | Fog | Light | Walls: only the chosen tab's controls show (tap it again to fold them away)
-  document.querySelectorAll('[data-mpanel]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mpanel === state.mapPanel)));
+  // One choice at a time on the tool bar: a tab (Grid, Fog…) or a tool (Move, Notes, Erase, Rulers). A tool from
+  // outside the open tab closes it; the tab's own tools (Reveal, Light, Wall…) keep it open.
+  if (state.mapPanel && state.mapTool !== 'move' && !(PANEL_TOOLS[state.mapPanel] || /$^/).test(state.mapTool)) state.mapPanel = '';
+  document.querySelectorAll('[data-mpanel]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mpanel === state.mapPanel)));
   document.querySelectorAll('#mapTools [data-panel]').forEach(el => el.classList.toggle('panel-off', el.dataset.panel !== state.mapPanel));
   $('#darkToggle').setAttribute('aria-pressed', String(darkOn)); $('#darkToggle').textContent = darkOn ? 'Darkness: on' : 'Darkness: off';
   $('#darkTools').hidden = !darkOn;
@@ -6583,7 +6586,7 @@ function renderMapWork() {
   renderLightBar();
   renderGridTools(m);
   renderAreaBar();
-  document.querySelectorAll('[data-mtool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mtool === state.mapTool || (b.dataset.mtool === 'measure' && isMeasureTool(state.mapTool)))));
+  document.querySelectorAll('[data-mtool]').forEach(b => b.setAttribute('aria-pressed', String((!state.mapPanel || !!b.closest('[data-panel]')) && (b.dataset.mtool === state.mapTool || (b.dataset.mtool === 'measure' && isMeasureTool(state.mapTool))))));
   const noteTool = NOTE_TOOLS[state.mapTool];
   $('#notesBtn').setAttribute('aria-pressed', String(!!noteTool));
   $('#notesBtn').textContent = (LANG === 'pt' ? 'Notas' : 'Notes') + (noteTool ? ' · ' + trStr(noteTool) : '') + ' ▾';
