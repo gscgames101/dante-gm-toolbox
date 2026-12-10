@@ -774,6 +774,7 @@ button.cb-pic { cursor: zoom-in; }
 .grid-colors { display: inline-flex; gap: 5px; }
 .area-bar { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 8px; border: 1px solid #f08c2e; border-radius: 8px; }
 .area-bar[hidden] { display: none; }
+#pvToks .tok.mine { cursor: grab; box-shadow: 0 0 0 3px #fff, 0 0 14px 4px var(--rim); }
 .area-hits { font-size: .85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 14em; min-width: 0; max-width: 32em; }
 .area-hits b { color: var(--ink, inherit); }
 .grid-colors button { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--sw); box-shadow: 0 0 0 1px var(--line); }
@@ -1860,7 +1861,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-000937';
+const APP_BUILD = '20261210-121021';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4215,7 +4216,13 @@ function renderPlayerView(d) {
   const isMine = c => !!(state.me && c && c.heroId && c.heroId === state.me.heroId);
   if (d && d.lang && state.role === 'player' && !state.previewPlayer && d.lang !== LANG) setLang(d.lang, false);  // follow the DM's language
   // whose turn it is: their token glows on the players' map
-  if (d && (d.turnId || null) !== state.pvTurnId) { state.pvTurnId = d.turnId || null; if (state.pvMapData && !$('#pvMap').hidden) $('#pvToks').innerHTML = tokensHtml(state.pvMapData.tokens || [], { turn: state.pvTurnId }); }
+  if (d) {
+    const cur = Array.isArray(d.list) ? d.list.find(c => c && c.id === d.turnId) : null, mine = !!(cur && isMine(cur));
+    const changed = (d.turnId || null) !== state.pvTurnId || mine !== !!state.pvMyTurn;
+    state.pvTurnId = d.turnId || null; state.pvMyTurn = mine;
+    if (changed && state.pvMapData && !$('#pvMap').hidden) pvDrawToks();
+    if (changed && mine && SITE && state.pvMapData && (state.pvMapData.tokens || []).some(pvCanMove)) toast(LANG === 'pt' ? 'Sua vez: arraste seu token para mover.' : 'Your turn: drag your token to move.');
+  }
   const list = (d && Array.isArray(d.list)) ? d.list.filter(c => c && c.name) : [];
   const ti = list.findIndex(c => c.id === d.turnId);
   let next = -1;
@@ -6239,6 +6246,47 @@ function stopShowingMap(quiet) {
 }
 
 /* --- the players' screen: Initiative / Map switch --- */
+/* Players move their own token on their turn (website only). The move goes into their seat; the DM's app checks it
+   is their turn and their token, then moves it on the map, which comes back to everyone. */
+const pvCanMove = t => !!(SITE && SITE.seatMove && state.role === 'player' && !state.previewPlayer && state.me && state.pvMyTurn && t && t.link && t.link === state.pvTurnId);
+let pvMoveWait = null;  // a move sent but not yet seen on the map: put the token back if the DM's app doesn't take it
+function pvDrawToks() {
+  const m = state.pvMapData; if (!m) return;
+  $('#pvToks').innerHTML = tokensHtml(m.tokens || [], { turn: state.pvTurnId });
+  (m.tokens || []).forEach(t => { if (pvCanMove(t)) { const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(t.id)}"]`); if (el) el.classList.add('mine'); } });
+}
+function pvMoveTool() {
+  let d = null;
+  return {
+    down(e) {
+      const m = state.pvMapData; if (!m || e.button !== 0) return false;
+      const pt = pvViewer.toImage(e);
+      const t = (m.tokens || []).slice().reverse().find(t => Math.hypot(pt.x - t.x, pt.y - t.y) <= t.s / 2);
+      if (!pvCanMove(t)) return false;
+      d = { t: { ...t }, dx: pt.x - t.x, dy: pt.y - t.y, moved: false, cx: e.clientX, cy: e.clientY };
+      return true;
+    },
+    move(e) {
+      if (!d) return;
+      if (!d.moved && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 4) return;
+      d.moved = true; pvViewer.hideTip();
+      const m = state.pvMapData, pt = pvViewer.toImage(e), W = m.w || 1000, H = m.h || 1000;
+      d.t.x = Math.round(Math.min(W, Math.max(0, pt.x - d.dx))); d.t.y = Math.round(Math.min(H, Math.max(0, pt.y - d.dy)));
+      snapTok(m, d.t);
+      const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(d.t.id)}"]`);
+      if (el) { el.style.left = (d.t.x - d.t.s / 2) + 'px'; el.style.top = (d.t.y - d.t.s / 2) + 'px'; }
+    },
+    up(e) {
+      const x = d; d = null; if (!x) return;
+      if (!x.moved) { if (pvViewer.onTap) pvViewer.onTap(pvViewer.toImage(e)); return; }
+      const code = SITE.linkCode();
+      SITE.seatMove(code, state.me.heroId, { tok: x.t.id, x: x.t.x, y: x.t.y, turn: state.pvTurnId, at: Date.now() })
+        .catch(() => { toast(LANG === 'pt' ? 'Não foi possível mover o token. Tente de novo.' : 'Couldn’t move the token. Try again.'); pvDrawToks(); });
+      clearTimeout(pvMoveWait); pvMoveWait = setTimeout(pvDrawToks, 5000);
+    },
+    cancel() { if (d) { d = null; pvDrawToks(); } }
+  };
+}
 function setPvMap(d) {
   if (d && d.lang && state.role === 'player' && !state.previewPlayer && d.lang !== LANG) setLang(d.lang, false);
   state.pvMapData = d && d.image ? d : null;
@@ -6263,6 +6311,7 @@ function renderPvTab() {
   $('#pvMapName').textContent = m.name || 'Map';
   if (!pvViewer) {
     pvViewer = makeViewer($('#pvStage'), $('#pvCanvas'));
+    pvViewer.tool = pvMoveTool();
     // Mouse hover: token names and pin labels as a tooltip (nothing under fog).
     pvViewer.onHover = pt => {
       const cur = state.pvMapData; if (!cur) return;
@@ -6293,7 +6342,7 @@ function renderPvTab() {
   }
   loadMapInto(pvViewer, $('#pvMapImg'), $('#pvSvg'), m);
   $('#pvSvg').innerHTML = gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false) + fogSvg(m, false, 'pv') + measureDraw(m.measure, 1 / (pvViewer.fitS || pvViewer.s || 1));  // fog on top: it hides marks too
-  $('#pvToks').innerHTML = tokensHtml(m.tokens || [], { turn: state.pvTurnId });
+  pvDrawToks(); clearTimeout(pvMoveWait);
   // Following the DM's view ("Sync view") or, if not, keep fitting the map until the player zooms in.
   pvViewer.follow = m.view && m.view.vw ? m.view : null;
   requestAnimationFrame(() => { if (pvViewer.follow) pvViewer.applyView(pvViewer.follow); else if (Math.abs(pvViewer.s - pvViewer.fitS) < 1e-6 || pvViewer.w <= 1) pvViewer.fit(); });
@@ -6604,13 +6653,37 @@ function syncSeatSubs() {
   if (!SITE || state.role !== 'dm') return;
   const codes = new Set(state.groups.map(g => g.playerCode).filter(Boolean));
   for (const c of Object.keys(seatSubs)) if (!codes.has(c)) { seatSubs[c](); delete seatSubs[c]; delete state.seats[c]; }
-  for (const c of codes) if (!seatSubs[c]) seatSubs[c] = SITE.watchSeats(c, list => { state.seats[c] = list; paintSeats(); if (!$('#pvSheet').hidden) renderTableSheet(); });
+  for (const c of codes) if (!seatSubs[c]) seatSubs[c] = SITE.watchSeats(c, list => { state.seats[c] = list; applySeatMoves(c, list); paintSeats(); if (!$('#pvSheet').hidden) renderTableSheet(); });
 }
 // the player's name (and whether they're online) beside each hero in the fight; later changes update it in place,
 // so typing in the fight isn't disturbed
 function seatLabel(heroId) {
   const s = seatFor(heroId);
   return `<span class="cb-player no-tr${seatOnline(s) ? ' on' : ''}" data-seat-hero="${esc(heroId)}"${s ? ` title="${seatOnline(s) ? 'Online' : 'Not online right now'}"` : ' hidden'}>${s ? esc(s.name) : ''}</span>`;
+}
+// A player dragged their token: move it if it's that hero's turn, it's their token, on the map shown to that group.
+const seatMovesDone = {};
+function applySeatMoves(code, list) {
+  for (const seat of list || []) {
+    const mv = seat.move, key = code + '/' + seat.heroId;
+    if (!mv || typeof mv !== 'object' || !(+mv.at > 0) || +mv.at <= (seatMovesDone[key] || 0)) continue;
+    seatMovesDone[key] = +mv.at;
+    if (Date.now() - mv.at > 60000 || !state.canWrite) continue;  // old moves (from before this page opened) are ignored
+    const g = state.groups.find(x => x.id === state.tableGroup);
+    if (!g || g.playerCode !== code || !state.shownMap) continue;
+    const m = state.maps.find(x => x.id === state.shownMap.id); if (!m) continue;
+    const cur = encFind(state.enc.turnId);
+    if (!cur || cur.kind !== 'pc' || cur.hidden || cur.heroId !== seat.heroId || mv.turn !== cur.id) continue;
+    const t = (m.tokens || []).find(x => x.id === mv.tok), L = t && tokLib(t.tid);
+    if (!t || !L || L.link !== cur.id) continue;
+    const W = m.w || 1000, H = m.h || 1000, x = +mv.x, y = +mv.y;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const before = mapSnap(m);
+    const h = Math.min(t.s / 2, W / 2, H / 2);  // the whole token stays on the map
+    t.x = Math.round(Math.min(W - h, Math.max(h, x))); t.y = Math.round(Math.min(H - h, Math.max(h, y))); snapTok(m, t);
+    if (state.mapId === m.id) { state.mapUndo.push(before); if (state.mapUndo.length > 60) state.mapUndo.shift(); $('#mapUndo').disabled = false; drawDmTokens(); }
+    saveMarksSoon(m);
+  }
 }
 function paintSeats() {
   document.querySelectorAll('[data-seat-hero]').forEach(el => {

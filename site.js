@@ -227,6 +227,8 @@
     watchRoster: cb => { const c = linkCode(); if (!c) { cb(null); return () => {}; } return playDoc(c, 'roster').onSnapshot(s => cb(s.exists ? s.data() : null), () => cb(null)); },
     takeSeat: (code, heroId, name) => fs.doc(`play/${code}/seats/${heroId}`).set({ uid: auth.currentUser.uid, name, at: Date.now(), seen: Date.now() }),
     seatSeen: (code, heroId) => fs.doc(`play/${code}/seats/${heroId}`).update({ seen: Date.now() }),
+    // a player's token move on their turn; the GM's app checks it and moves the token
+    seatMove: (code, heroId, move) => fs.doc(`play/${code}/seats/${heroId}`).update({ move, seen: Date.now() }),
     myUid: () => auth.currentUser && auth.currentUser.uid,
     // the shared SRD list
     watchSrd: cb => fs.collection('srd').onSnapshot(s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), () => cb([])),
