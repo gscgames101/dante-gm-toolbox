@@ -1958,7 +1958,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-152510';
+const APP_BUILD = '20261210-153630';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -5852,7 +5852,10 @@ function darkSvg(m, dm, id) {
   }
   // In the mask, white = dark, grey = dim light, black = lit. Players: black. The GM: a see-through shade.
   const op = dm ? (L.level === 'dim' ? 0.25 : 0.5) : (L.level === 'dim' ? 0.5 : 1);
-  const html = `<defs><mask id="dark-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/>${dim}${bright}</mask></defs>`
+  // Soft edges: the lit shapes are blurred by about a third of a square, so light fades out instead of stopping at a line.
+  const soft = Math.max(2, L.px * 5 * 0.35).toFixed(1);
+  const html = `<defs><filter id="darksoft-${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feGaussianBlur stdDeviation="${soft}"/></filter>`
+    + `<mask id="dark-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><g filter="url(#darksoft-${id})">${dim}${bright}</g></mask></defs>`
     + `<rect width="${W}" height="${H}" fill="#000" opacity="${op}" mask="url(#dark-${id})" pointer-events="none"/>`;
   darkCache = { key, html };
   return html;
