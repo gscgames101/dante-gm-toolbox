@@ -805,7 +805,7 @@ button.cb-pic { cursor: zoom-in; }
 .grid-colors button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
 #gridToggle[aria-pressed="true"], #gridSnap[aria-pressed="true"], #gridAdjustBtn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .map-send-col { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.map-send-col .seg[hidden] { display: none; }
+.map-send-col .pv-vis[hidden] { display: none; }
 .notes-menu { position: fixed; z-index: 70; display: grid; gap: 10px; justify-items: start; padding: 12px; max-width: min(92vw, 380px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px #000a; }
 .notes-menu[hidden] { display: none; }
 .notes-menu .seg button { min-height: 32px; }
@@ -1041,13 +1041,15 @@ button.cb-pic { cursor: zoom-in; }
           <button type="button" class="btn small ghost map-back" data-act="map-back">← Maps</button>
           <h2><button type="button" class="map-title" data-act="map-rename" title="Rename map"><span id="mapTitle"></span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></h2>
           <span class="live-tag" id="mapLive" hidden>LIVE</span>
-          <button type="button" class="btn small ghost" data-act="map-details">Details</button>
           <button type="button" class="btn small ghost danger" data-act="map-stop" id="mapStopBtn" hidden>Stop showing</button>
           <div class="map-send-col">
             <button type="button" class="btn small primary" data-act="map-send" id="mapSendBtn">Send to players</button>
-            <div class="seg" id="mapVisSeg" role="group" aria-label="Who sees new marks" title="Who sees new notes, and whether players see your measurements">
-              <button type="button" data-mvis="all" aria-pressed="true">Players see</button>
-              <button type="button" data-mvis="dm" aria-pressed="false">DM only</button>
+            <div class="pv-vis" id="mapVisSeg" title="Who sees new notes, and whether players see your measurements">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span class="seg" role="group" aria-label="Who sees new marks">
+                <button type="button" data-mvis="dm" aria-pressed="false">GM</button>
+                <button type="button" data-mvis="all" aria-pressed="true">Players</button>
+              </span>
             </div>
           </div>
         </div>
@@ -1982,7 +1984,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-175822';
+const APP_BUILD = '20261210-180042';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -8035,7 +8037,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Who sees new notes, and whether players see your measurements": "Quem vê as novas notas, e se os jogadores veem suas medições", "Note tool": "Ferramenta de notas", "Pins, drawing, paint and text, with colour and size": "Marcadores, desenho, pintura e texto, com cor e tamanho", "Auto-reveal: off": "Revelar sozinho: não", "Auto-reveal: on": "Revelar sozinho: sim", "Sight": "Visão", "How far heroes see": "Até onde os heróis enxergam",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "GM": "Mestre", "Who sees new notes, and whether players see your measurements": "Quem vê as novas notas, e se os jogadores veem suas medições", "Note tool": "Ferramenta de notas", "Pins, drawing, paint and text, with colour and size": "Marcadores, desenho, pintura e texto, com cor e tamanho", "Auto-reveal: off": "Revelar sozinho: não", "Auto-reveal: on": "Revelar sozinho: sim", "Sight": "Visão", "How far heroes see": "Até onde os heróis enxergam",
   "Heroes' tokens uncover the squares they can see as they move. Walls block their sight": "Os tokens dos heróis revelam os quadrados que conseguem ver ao se mover. Paredes bloqueiam a visão",
   "Click from corner to corner to draw walls that block sight and light. Double-click, Enter or Esc to stop": "Clique de canto a canto para desenhar paredes que bloqueiam visão e luz. Clique duplo, Enter ou Esc para parar",
   "Auto-reveal works square by square: line up a grid first (Grid: on, then Adjust grid).": "Revelar sozinho funciona quadrado a quadrado: alinhe uma grade antes (Grade: sim, depois Ajustar grade).",
