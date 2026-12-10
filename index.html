@@ -836,9 +836,12 @@ button.cb-pic { cursor: zoom-in; }
 .grid-colors button { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--sw); box-shadow: 0 0 0 1px var(--line); }
 .grid-colors button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
 #gridToggle[aria-pressed="true"], #gridSnap[aria-pressed="true"], #gridAdjustBtn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.map-send-col { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: max-content; min-width: 190px; }
+.map-send-col { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: max-content; }
 /* Everything in the column: the same width (the widest one's) and height. */
-.map-send-col .btn, .map-send-col .seg button { min-height: 34px; height: 34px; white-space: nowrap; }
+.map-send-col .btn, .map-send-col .seg button { min-height: 26px; height: 26px; padding: 0 8px; font-size: .78rem; white-space: nowrap; }
+.map-send-col .pv-vis { gap: 4px; padding: 2px 4px !important; }
+.map-send-col .pv-vis svg { width: 15px; height: 15px; }
+.map-side-btns, .map-send-row { gap: 4px !important; }
 .map-send-row > .btn { flex: 1; }
 .map-send-col .pv-vis .seg { flex: 1; }
 .map-send-col .pv-vis .seg button { flex: 1; }
@@ -2061,7 +2064,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-201158';
+const APP_BUILD = '20261210-201531';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
