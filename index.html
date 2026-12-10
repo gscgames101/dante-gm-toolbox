@@ -837,7 +837,20 @@ button.cb-pic { cursor: zoom-in; }
 .notes-menu[hidden] { display: none; }
 .notes-menu .seg button { min-height: 32px; }
 .notes-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.map-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 4px 10px; border-bottom: 1px solid var(--line); }
+.map-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 4px 10px; }
+/* The map's top area: title and tools on the left; sending, who-sees, Fit, Sync view and + Token stacked on the right. */
+.map-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); }
+.map-head > .map-bar, .map-head > .map-tools { grid-column: 1; }
+.map-head > .map-send-col { grid-column: 2; grid-row: 1 / span 2; align-self: start; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px 8px; }
+.map-send-row { display: flex; gap: 6px; }
+.map-side-btns { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
+.map-side-btns[hidden] { display: none; }
+@media (max-width: 640px) {
+  .map-head { grid-template-columns: 1fr; }
+  .map-head > .map-send-col { grid-column: 1; grid-row: 2; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; padding: 0 16px 8px; }
+  .map-head > .map-send-col { min-width: 0; }
+  .map-side-btns { flex-direction: row; flex-wrap: wrap; width: auto; }
+}
 .map-colors { display: flex; gap: 5px; flex-wrap: wrap; }
 .map-colors button { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--sw); box-shadow: 0 0 0 1px var(--line); }
 .map-colors button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
@@ -1067,21 +1080,11 @@ button.cb-pic { cursor: zoom-in; }
     <section class="map-pane" id="mapPane" aria-label="Map">
       <div class="map-placeholder" id="mapPlaceholder"><p>Pick a map from the list, or add one with <b>+ New map</b>.</p></div>
       <div class="map-work" id="mapWork" hidden>
+        <div class="map-head">
         <div class="map-bar gutter">
           <button type="button" class="btn small ghost map-back" data-act="map-back">← Maps</button>
           <h2><button type="button" class="map-title" data-act="map-rename" title="Rename map"><span id="mapTitle"></span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button></h2>
           <span class="live-tag" id="mapLive" hidden>LIVE</span>
-          <button type="button" class="btn small ghost danger" data-act="map-stop" id="mapStopBtn" hidden>Stop showing</button>
-          <div class="map-send-col">
-            <button type="button" class="btn small primary" data-act="map-send" id="mapSendBtn">Send to players</button>
-            <div class="pv-vis" id="mapVisSeg" title="Who sees new notes, and whether players see your measurements">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
-              <span class="seg" role="group" aria-label="Who sees new marks">
-                <button type="button" data-mvis="dm" aria-pressed="false">GM</button>
-                <button type="button" data-mvis="all" aria-pressed="true">Players</button>
-              </span>
-            </div>
-          </div>
         </div>
         <div class="map-tools gutter" id="mapTools" role="toolbar" aria-label="Map tools">
           <div class="seg" role="group" aria-label="Tool">
@@ -1108,9 +1111,6 @@ button.cb-pic { cursor: zoom-in; }
             </div>
           </div>
           <button type="button" class="btn small ghost" data-act="map-undo" id="mapUndo" disabled>↶ Undo</button>
-          <button type="button" class="btn small ghost" data-act="map-fit">Fit</button>
-          <button type="button" class="btn small" data-act="map-sync" id="mapSyncBtn" aria-pressed="false" title="Players' map follows your zoom and position while it's on their screen">Sync view: off</button>
-          <button type="button" class="btn small" data-act="map-add-token" title="Put a token on the map (drag it with the Move tool)">+ Token</button>
           <div class="fog-row" id="fogRow">
             <button type="button" class="btn small" data-act="fog-toggle" id="fogToggle" aria-pressed="false" title="Hide the map from players and reveal it room by room">Fog: off</button>
             <span class="fog-tools" id="fogTools" hidden>
@@ -1203,6 +1203,25 @@ button.cb-pic { cursor: zoom-in; }
               <button type="button" class="btn small ghost" data-act="grid-snap-all" title="Fit every token on this map to whole squares and snap it">Snap all tokens</button>
               <button type="button" class="btn small ghost danger" data-act="grid-remove" title="Remove the grid from this map">Remove grid</button>
             </span>
+          </div>
+        </div>
+          <div class="map-send-col">
+            <div class="map-send-row">
+              <button type="button" class="btn small ghost danger" data-act="map-stop" id="mapStopBtn" hidden>Stop showing</button>
+              <button type="button" class="btn small primary" data-act="map-send" id="mapSendBtn">Send to players</button>
+            </div>
+            <div class="pv-vis" id="mapVisSeg" title="Who sees new notes, and whether players see your measurements">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span class="seg" role="group" aria-label="Who sees new marks">
+                <button type="button" data-mvis="dm" aria-pressed="false">GM</button>
+                <button type="button" data-mvis="all" aria-pressed="true">Players</button>
+              </span>
+            </div>
+            <div class="map-side-btns" id="mapSideBtns">
+              <button type="button" class="btn small ghost" data-act="map-fit">Fit</button>
+              <button type="button" class="btn small" data-act="map-sync" id="mapSyncBtn" aria-pressed="false" title="Players' map follows your zoom and position while it's on their screen">Sync view: off</button>
+              <button type="button" class="btn small" data-act="map-add-token" title="Put a token on the map (drag it with the Move tool)">+ Token</button>
+            </div>
           </div>
         </div>
         <div class="map-stage" id="mapStage"><div class="map-canvas" id="mapCanvas"><img id="mapImg" alt="" draggable="false"><svg id="mapSvg" xmlns="http://www.w3.org/2000/svg"></svg><div class="map-toks" id="mapToks"></div></div><div class="map-tip" hidden></div><div class="pv-measure-chip" id="areaHits" hidden></div></div>
@@ -2018,7 +2037,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-180846';
+const APP_BUILD = '20261210-182357';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -6442,7 +6461,7 @@ function renderMapWork() {
   $('#mapTitle').textContent = m.name;
   $('#mapLive').hidden = !live; $('#mapStopBtn').hidden = !live;
   $('#mapSendBtn').textContent = live ? 'Send again' : 'Send to players';
-  $('#mapSendBtn').hidden = $('#mapTools').hidden = $('#mapVisSeg').hidden = !state.canWrite;
+  $('#mapSendBtn').hidden = $('#mapTools').hidden = $('#mapVisSeg').hidden = $('#mapSideBtns').hidden = !state.canWrite;
   document.querySelectorAll('[data-mtool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mtool === state.mapTool || (b.dataset.mtool === 'measure' && isMeasureTool(state.mapTool)))));
   document.querySelectorAll('[data-msize]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.msize === state.mapSize)));
   document.querySelectorAll('[data-mvis]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mvis === state.mapVis)));
