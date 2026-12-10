@@ -1099,7 +1099,6 @@ button.cb-pic { cursor: zoom-in; }
         </div>
         <div class="map-tools gutter" id="mapTools" role="toolbar" aria-label="Map tools">
           <div class="seg" role="group" aria-label="Tool">
-            <button type="button" data-mtool="move" aria-pressed="true" title="Drag to move (with any tool: right or middle mouse button, or hold Space and drag). Scroll or pinch to zoom. Tap a pin or text to edit it.">Move</button>
             <button type="button" data-act="notes-menu" id="notesBtn" aria-pressed="false" aria-expanded="false" aria-haspopup="true" title="Pins, drawing, paint and text, with colour and size">Notes ▾</button>
             <button type="button" data-mtool="erase" aria-pressed="false" title="Tap a mark to delete it">Erase</button>
             <button type="button" data-mtool="measure" aria-pressed="false" title="Measure: a ruler, or spell areas (line, cone, cube, sphere, emanation) that show which squares and tokens are caught (needs a grid)">Rulers</button>
@@ -1179,9 +1178,9 @@ button.cb-pic { cursor: zoom-in; }
                 <option value="">None</option><option value="candle">Candle (5/5 ft)</option><option value="torch">Torch (20/20 ft)</option><option value="lantern">Lantern (30/30 ft)</option><option value="daylight">Daylight (60/60 ft)</option>
               </select></label>
               <div class="map-colors" id="tokLightColors" role="radiogroup" aria-label="Light colour" hidden></div>
-              <label class="tok-size tok-hide" title="Players don't see this token (you still do, faded)"><input type="checkbox" id="tokHidden"> Hidden from players</label>
-              <label class="tok-size"><span id="tokSizeLbl">Size</span> <input type="range" id="tokSize" min="1" max="40" step="0.5" aria-label="Token size"> <span id="tokSizeVal"></span></label>
-              <button type="button" class="btn small ghost danger" data-act="tok-remove">Remove from map</button>
+              <label class="tok-size tok-hide" title="Players don't see this token (you still do, faded)"><input type="checkbox" id="tokHidden"> Hidden</label>
+              <label class="grid-num"><span id="tokSizeLbl">Size</span> <input type="number" id="tokSize" min="1" max="40" step="0.5" inputmode="decimal" aria-label="Token size"></label>
+              <button type="button" class="btn small ghost danger" data-act="tok-remove" title="Take this token off the map (it stays in your Tokens)">Delete</button>
             </div>
             <div class="area-bar" id="areaBar" hidden>
               <span class="seg" role="group" aria-label="Measure">
@@ -2058,7 +2057,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-191647';
+const APP_BUILD = '20261210-192433';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -5081,7 +5080,9 @@ document.addEventListener('click', async ev => {
   if (t.dataset.mtool) {
     if (dmViewer) dmViewer.tool.cancelPoly();
     // "Rulers" opens the ruler or the area shapes, whichever was used last
-    state.mapTool = t.dataset.mtool === 'measure' ? state.measureKind : t.dataset.mtool; state.ruler = null; state.area = null;
+    // No Move button: tapping the tool that's on turns it off (back to just moving the map and tokens)
+    const again = t.dataset.mtool === state.mapTool || (t.dataset.mtool === 'measure' && isMeasureTool(state.mapTool));
+    state.mapTool = again ? 'move' : t.dataset.mtool === 'measure' ? state.measureKind : t.dataset.mtool; state.ruler = null; state.area = null;
     if (isMeasureTool(state.mapTool)) { const m = curMap(); if (!(m && m.grid)) toast('Measuring needs a grid. Tap Grid or Adjust grid first.'); }
     renderMapWork(); return;
   }
@@ -6677,7 +6678,7 @@ function undoMarks() {
 }
 const newMarkId = () => Math.random().toString(36).slice(2, 10);
 function dmTool() {
-  let stroke = null, start = null, fogOp = null, poly = null, hoverPt = null, tokDrag = null, fitBox = null, wall = null, lightDrag = null;
+  let stroke = null, start = null, fogOp = null, poly = null, hoverPt = null, tokDrag = null, tokTap = null, fitBox = null, wall = null, lightDrag = null;
   // Walls: the corner placed last and a line to the pointer.
   const drawWall = () => {
     const s = dmViewer.s; if (!wall) return;
@@ -6712,9 +6713,11 @@ function dmTool() {
     hover(e) { if (wall) { const m = curMap(); hoverPt = m ? wallSnap(m, dmViewer.toImage(e), dmViewer.s) : null; drawWall(); return; } if (!poly) return; hoverPt = dmViewer.toImage(e); drawPoly(); },
     down(e) {
       const m = curMap(); if (!m || !state.canWrite) return false;
-      // A token under the pointer with the Move tool: select it and drag it.
-      const tokEl = state.mapTool === 'move' && e.button === 0 && e.target && e.target.closest ? e.target.closest('.tok[data-tok]') : null;
-      if (tokEl) {
+      // A token under the pointer: select it and drag it, whatever tool is on. Rulers and areas measure from tokens,
+      // so with those a press still measures, and a tap without dragging selects the token (on release).
+      const tokEl = e.button === 0 && e.target && e.target.closest ? e.target.closest('.tok[data-tok]') : null;
+      tokTap = tokEl && isMeasureTool(state.mapTool) ? { id: tokEl.dataset.tok, cx: e.clientX, cy: e.clientY } : null;
+      if (tokEl && !tokTap) {
         const t = (m.tokens || []).find(x => x.id === tokEl.dataset.tok); if (!t) return false;
         const p0 = dmViewer.toImage(e);
         tokDrag = { t, dx: p0.x - t.x, dy: p0.y - t.y, before: mapSnap(m), moved: false, cx: e.clientX, cy: e.clientY };
@@ -6848,6 +6851,11 @@ function dmTool() {
         if (d.moved) revealNow(m);
         return;
       }
+      if (tokTap && Math.hypot(e.clientX - tokTap.cx, e.clientY - tokTap.cy) < 6) {  // a tap on a token while measuring: select it
+        state.areaDrag = null; state.area = null; state.ruler = null; state.selTok = tokTap.id; tokTap = null;
+        drawDmMarks(); renderAreaBar(); drawDmTokens(); return;
+      }
+      tokTap = null;
       if (state.areaDrag) { state.areaDrag = null; return; }  // the area stays until the next one
       if (state.ruler && state.ruler.on) { state.ruler.on = false; return; }  // the measurement stays until the next one
       const pt = dmViewer.toImage(e);
@@ -7335,7 +7343,6 @@ function drawDmTokens() {
     if (g) { sl.min = 0.5; sl.max = 10; sl.step = 0.5; } else { sl.min = 1; sl.max = 40; sl.step = 0.5; }
     $('#tokSizeLbl').textContent = g ? 'Squares' : 'Size';
     if (document.activeElement !== sl) sl.value = g ? Math.max(0.5, Math.round(t.s / g.s * 2) / 2) : (t.s / Math.min(m.w || 1000, m.h || 1000) * 100).toFixed(1);
-    $('#tokSizeVal').textContent = g ? String(+sl.value).replace('.5', '½').replace(/^0½$/, '½') : '';
   }
 }
 function changeTokens(fn) {
@@ -7386,15 +7393,16 @@ const lightInput = () => setLightValues(ftNum($('#lightB').value), ftNum($('#lig
 $('#lightB').addEventListener('change', lightInput); $('#lightD').addEventListener('change', lightInput);
 $('#tokSize').addEventListener('input', e => {
   const m = curMap(), t = m && (m.tokens || []).find(x => x.id === state.selTok); if (!t) return;
+  const v = Math.min(+e.target.max || 40, Math.max(+e.target.min || 0.5, +e.target.value)); if (!(+e.target.value > 0)) return;  // still typing
   if (!tokSizeBefore) tokSizeBefore = mapSnap(m);
-  if (m.grid) { t.s = Math.max(4, Math.round(+e.target.value * m.grid.s)); snapTok(m, t); }
-  else t.s = Math.max(4, Math.round(+e.target.value / 100 * Math.min(m.w || 1000, m.h || 1000)));
+  if (m.grid) { t.s = Math.max(4, Math.round(v * m.grid.s)); snapTok(m, t); }
+  else t.s = Math.max(4, Math.round(v / 100 * Math.min(m.w || 1000, m.h || 1000)));
   drawDmTokens();
 });
 $('#tokSize').addEventListener('change', () => {
   const m = curMap(); if (!m || !tokSizeBefore) return;
   state.mapUndo.push(tokSizeBefore); tokSizeBefore = null; $('#mapUndo').disabled = false;
-  saveMarksSoon(m);
+  saveMarksSoon(m); drawDmTokens();
 });
 
 /* --- grid controls --- */
@@ -8266,7 +8274,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Map layers": "Camadas do mapa", "Grid": "Grade", "Fog": "Névoa", "Walls": "Paredes", "Grid lines, snapping and square size": "Linhas da grade, encaixe e tamanho do quadrado",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Take this token off the map (it stays in your Tokens)": "Tirar este token do mapa (ele continua nos seus Tokens)", "Map layers": "Camadas do mapa", "Grid": "Grade", "Fog": "Névoa", "Walls": "Paredes", "Grid lines, snapping and square size": "Linhas da grade, encaixe e tamanho do quadrado",
   "Fog of war, auto-reveal and line of sight": "Névoa de guerra, revelação automática e linha de visão", "Darkness and lights": "Escuridão e luzes",
   "Walls and doors: they block light and sight": "Paredes e portas: bloqueiam luz e visão", "Walls tool": "Ferramenta de paredes", "Wall ▬": "Parede ▬", "Door ▯": "Porta ▯",
   "Tap both ends of a door. Tap a door to open or close it (with Move too)": "Toque nas duas pontas de uma porta. Toque numa porta para abrir ou fechar (com Mover também)",
