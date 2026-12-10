@@ -231,6 +231,8 @@
     seatSeen: (code, heroId) => fs.doc(`play/${code}/seats/${heroId}`).update({ seen: Date.now() }),
     // a player's token move on their turn; the GM's app checks it and moves the token
     seatMove: (code, heroId, move) => fs.doc(`play/${code}/seats/${heroId}`).update({ move, seen: Date.now() }),
+    // a player's ruler or area, when they choose "Everyone sees my measurements" (null clears it)
+    seatMeasure: (code, heroId, measure) => fs.doc(`play/${code}/seats/${heroId}`).update({ measure, seen: Date.now() }),
     myUid: () => auth.currentUser && auth.currentUser.uid,
     // the shared SRD list
     watchSrd: cb => fs.collection('srd').onSnapshot(s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), () => cb([])),
