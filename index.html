@@ -1901,7 +1901,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-132701';
+const APP_BUILD = '20261210-133130';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -5419,7 +5419,7 @@ function rulerFeet(g, a, b) {
 }
 /* Areas of effect (DM only, like the ruler). state.area = {shape, o (origin, map px), u (unit direction), size, width (ft), tok (emanation source)}.
    Shapes follow the 5e rules: line (length × width from one end), cone (as wide at the end as it is long), cube (origin on the
-   middle of one face, kept square to the grid), sphere/cylinder (from the centre of a square: every square within that distance, counted like the ruler), emanation (that far out from every
+   middle of one face, kept square to the grid), sphere/cylinder (a circle from the centre of a square; squares whose centre is inside are hit), emanation (that far out from every
    side of a creature's space). A square is hit when the area covers half of it (or any part: the grid's cover setting). */
 const AREA_SHAPES = ['line', 'cone', 'cube', 'sphere', 'emanation'];
 state.areaShape = 'sphere'; state.area = null; state.areaSizes = { line: 30, cone: 15, cube: 15, sphere: 20, emanation: 10 }; state.areaWidth = 5;
@@ -5476,10 +5476,10 @@ function areaBox(geo) {
 // Squares the area hits, as "col,row" keys (6×6 sample points per square).
 function areaCells(m, geo) {
   const g = m.grid, b = areaBox(geo), N = 6, need = g.cover === 'any' ? 1 : N * N / 2, out = new Map();
-  if (geo.k === 'circle' && geo.dist) {  // sphere: every square whose centre is within the radius, counted like the ruler
-    const c0 = Math.floor((geo.c.x - g.x) / g.s), r0 = Math.floor((geo.c.y - g.y) / g.s), n = Math.ceil(geo.r / g.s) * 2 + 2, ft = geo.r * g.ft / g.s;
+  if (geo.k === 'circle' && geo.dist) {  // sphere: a true circle from a square's centre; a square is hit when its centre is inside
+    const c0 = Math.floor((geo.c.x - g.x) / g.s), r0 = Math.floor((geo.c.y - g.y) / g.s), n = Math.ceil(geo.r / g.s) + 1;
     for (let c = c0 - n; c <= c0 + n; c++) for (let r = r0 - n; r <= r0 + n; r++)
-      if (rulerFeet(g, geo.c, { x: g.x + (c + 0.5) * g.s, y: g.y + (r + 0.5) * g.s }) <= ft + 1e-6) out.set(c + ',' + r, { c, r });
+      if (Math.hypot(g.x + (c + 0.5) * g.s - geo.c.x, g.y + (r + 0.5) * g.s - geo.c.y) <= geo.r + 0.5) out.set(c + ',' + r, { c, r });
     return out;
   }
   const c0 = Math.floor((b.x0 - g.x) / g.s), c1 = Math.floor((b.x1 - g.x) / g.s), r0 = Math.floor((b.y0 - g.y) / g.s), r1 = Math.floor((b.y1 - g.y) / g.s);
@@ -5527,23 +5527,11 @@ function areaDraw(d, k) {
   let out = `<g fill="${col}" fill-opacity="0.3" stroke="${col}" stroke-opacity="0.6" stroke-width="${k}">`
     + (d.cells || []).filter((_, i) => i % 2 === 0).map((c, i) => `<rect x="${g.x + c * g.s}" y="${g.y + d.cells[i * 2 + 1] * g.s}" width="${g.s}" height="${g.s}"/>`).join('') + '</g>';
   const sw = 2.5 * k, dash = `stroke-dasharray="${8 * k} ${5 * k}"`;
-  if (geo.k === 'circle' && geo.dist) {  // outline of the hit squares
-    const set = new Set(), cs = d.cells || [];
-    for (let i = 0; i + 1 < cs.length; i += 2) set.add(cs[i] + ',' + cs[i + 1]);
-    let path = '';
-    for (let i = 0; i + 1 < cs.length; i += 2) {
-      const c = cs[i], r = cs[i + 1], x0 = g.x + c * g.s, y0 = g.y + r * g.s, x1 = x0 + g.s, y1 = y0 + g.s;
-      if (!set.has(c + ',' + (r - 1))) path += `M${x0} ${y0}H${x1}`;
-      if (!set.has(c + ',' + (r + 1))) path += `M${x0} ${y1}H${x1}`;
-      if (!set.has((c - 1) + ',' + r)) path += `M${x0} ${y0}V${y1}`;
-      if (!set.has((c + 1) + ',' + r)) path += `M${x1} ${y0}V${y1}`;
-    }
-    if (path) out += `<path d="${path}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`;
-  } else if (geo.k === 'circle') out += `<circle cx="${geo.c.x}" cy="${geo.c.y}" r="${geo.r}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`;
+  if (geo.k === 'circle') out += `<circle cx="${geo.c.x}" cy="${geo.c.y}" r="${geo.r}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`;
   else if (geo.k === 'eman') { const f = geo.f, r = geo.r; out += `<rect x="${f.x0 - r}" y="${f.y0 - r}" width="${f.x1 - f.x0 + 2 * r}" height="${f.y1 - f.y0 + 2 * r}" rx="${r}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`; }
   else out += `<polygon points="${geo.p.map(q => q.x + ',' + q.y).join(' ')}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`;
   if (geo.k !== 'eman') out += `<circle cx="${d.o.x}" cy="${d.o.y}" r="${5 * k}" fill="${col}" stroke="#000" stroke-width="${1.5 * k}"/>`;
-  const lp = geo.k === 'circle' ? { x: geo.c.x + (geo.dist ? g.s / 2 : 0) + 8 * k, y: geo.c.y - (geo.dist ? g.s / 2 : 0) - 8 * k } : geo.k === 'eman' ? { x: geo.f.x1 + 6 * k, y: geo.f.y0 - geo.r - 6 * k } : { x: geo.end.x + 10 * k, y: geo.end.y - 10 * k };
+  const lp = geo.k === 'circle' ? { x: geo.c.x + geo.r * 0.71 + 6 * k, y: geo.c.y - geo.r * 0.71 - 6 * k } : geo.k === 'eman' ? { x: geo.f.x1 + 6 * k, y: geo.f.y0 - geo.r - 6 * k } : { x: geo.end.x + 10 * k, y: geo.end.y - 10 * k };
   const fs = 18 * k, txt = (d.who ? d.who + ': ' : '') + (d.shape === 'line' ? `${+d.size} × ${+d.width} ${ft} ${nm}` : `${+d.size} ${ft} ${nm}`);
   out += `<text x="${lp.x}" y="${lp.y}" font-size="${fs}" fill="#fff" stroke="#000" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="700" font-family="Alegreya Sans, sans-serif">${esc(txt)}</text>`;
   return out;
