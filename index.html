@@ -1860,7 +1860,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-000447';
+const APP_BUILD = '20261210-000937';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -5445,14 +5445,15 @@ function areaData(m, hitsEl) {
   const P = q => ({ x: r1(q.x), y: r1(q.y) });
   const gd = geo.k === 'circle' ? { k: 'circle', c: P(geo.c), r: r1(geo.r) } : geo.k === 'eman' ? { k: 'eman', f: { x0: r1(geo.f.x0), y0: r1(geo.f.y0), x1: r1(geo.f.x1), y1: r1(geo.f.y1) }, r: r1(geo.r) }
     : { k: 'poly', p: geo.p.map(P), end: P(geo.end) };
-  return { k: 'area', geo: gd, cells: [...cells.values()].map(q => [q.c, q.r]), g: { s: g.s, x: g.x, y: g.y }, o: P(a.o), shape: a.shape, size: a.size, width: a.width };
+  // cells: a flat [col, row, col, row, …] list (the players' database can't store lists inside lists); no empty fields either
+  return { k: 'area', geo: gd, cells: [...cells.values()].flatMap(q => [q.c, q.r]), g: { s: g.s, x: g.x, y: g.y }, o: a.o ? P(a.o) : null, shape: a.shape, size: +a.size || 0, width: +a.width || 0 };
 }
 function areaDraw(d, k) {
   if (!d || !d.geo || !d.g) return '';
   const g = d.g, geo = d.geo, col = '#f08c2e';
   const ft = LANG === 'pt' ? 'pés' : 'ft', nm = (AREA_NAMES[LANG] || AREA_NAMES.en)[d.shape] || '';
   let out = `<g fill="${col}" fill-opacity="0.3" stroke="${col}" stroke-opacity="0.6" stroke-width="${k}">`
-    + (d.cells || []).map(([c, r]) => `<rect x="${g.x + c * g.s}" y="${g.y + r * g.s}" width="${g.s}" height="${g.s}"/>`).join('') + '</g>';
+    + (d.cells || []).filter((_, i) => i % 2 === 0).map((c, i) => `<rect x="${g.x + c * g.s}" y="${g.y + d.cells[i * 2 + 1] * g.s}" width="${g.s}" height="${g.s}"/>`).join('') + '</g>';
   const sw = 2.5 * k, dash = `stroke-dasharray="${8 * k} ${5 * k}"`;
   if (geo.k === 'circle') out += `<circle cx="${geo.c.x}" cy="${geo.c.y}" r="${geo.r}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`;
   else if (geo.k === 'eman') { const f = geo.f, r = geo.r; out += `<rect x="${f.x0 - r}" y="${f.y0 - r}" width="${f.x1 - f.x0 + 2 * r}" height="${f.y1 - f.y0 + 2 * r}" rx="${r}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`; }
