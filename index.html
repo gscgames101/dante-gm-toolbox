@@ -804,6 +804,8 @@ button.cb-pic { cursor: zoom-in; }
 .grid-colors button { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--sw); box-shadow: 0 0 0 1px var(--line); }
 .grid-colors button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
 #gridToggle[aria-pressed="true"], #gridSnap[aria-pressed="true"], #gridAdjustBtn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.map-send-col { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.map-send-col .seg[hidden] { display: none; }
 .notes-menu { position: fixed; z-index: 70; display: grid; gap: 10px; justify-items: start; padding: 12px; max-width: min(92vw, 380px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px #000a; }
 .notes-menu[hidden] { display: none; }
 .notes-menu .seg button { min-height: 32px; }
@@ -1041,7 +1043,13 @@ button.cb-pic { cursor: zoom-in; }
           <span class="live-tag" id="mapLive" hidden>LIVE</span>
           <button type="button" class="btn small ghost" data-act="map-details">Details</button>
           <button type="button" class="btn small ghost danger" data-act="map-stop" id="mapStopBtn" hidden>Stop showing</button>
-          <button type="button" class="btn small primary" data-act="map-send" id="mapSendBtn">Send to players</button>
+          <div class="map-send-col">
+            <button type="button" class="btn small primary" data-act="map-send" id="mapSendBtn">Send to players</button>
+            <div class="seg" id="mapVisSeg" role="group" aria-label="Who sees new marks" title="Who sees new notes, and whether players see your measurements">
+              <button type="button" data-mvis="all" aria-pressed="true">Players see</button>
+              <button type="button" data-mvis="dm" aria-pressed="false">DM only</button>
+            </div>
+          </div>
         </div>
         <div class="map-tools gutter" id="mapTools" role="toolbar" aria-label="Map tools">
           <div class="seg" role="group" aria-label="Tool">
@@ -1066,10 +1074,6 @@ button.cb-pic { cursor: zoom-in; }
               <button type="button" data-msize="m" aria-pressed="true">M</button>
               <button type="button" data-msize="l" aria-pressed="false">L</button>
             </div>
-          </div>
-          <div class="seg" role="group" aria-label="Who sees new marks">
-            <button type="button" data-mvis="all" aria-pressed="true">Players see</button>
-            <button type="button" data-mvis="dm" aria-pressed="false">DM only</button>
           </div>
           <button type="button" class="btn small ghost" data-act="map-undo" id="mapUndo" disabled>↶ Undo</button>
           <button type="button" class="btn small ghost" data-act="map-fit">Fit</button>
@@ -1978,7 +1982,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-175359';
+const APP_BUILD = '20261210-175822';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -6374,7 +6378,7 @@ function renderMapWork() {
   $('#mapTitle').textContent = m.name;
   $('#mapLive').hidden = !live; $('#mapStopBtn').hidden = !live;
   $('#mapSendBtn').textContent = live ? 'Send again' : 'Send to players';
-  $('#mapSendBtn').hidden = $('#mapTools').hidden = !state.canWrite;
+  $('#mapSendBtn').hidden = $('#mapTools').hidden = $('#mapVisSeg').hidden = !state.canWrite;
   document.querySelectorAll('[data-mtool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mtool === state.mapTool || (b.dataset.mtool === 'measure' && isMeasureTool(state.mapTool)))));
   document.querySelectorAll('[data-msize]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.msize === state.mapSize)));
   document.querySelectorAll('[data-mvis]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mvis === state.mapVis)));
@@ -8031,7 +8035,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Note tool": "Ferramenta de notas", "Pins, drawing, paint and text, with colour and size": "Marcadores, desenho, pintura e texto, com cor e tamanho", "Auto-reveal: off": "Revelar sozinho: não", "Auto-reveal: on": "Revelar sozinho: sim", "Sight": "Visão", "How far heroes see": "Até onde os heróis enxergam",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Who sees new notes, and whether players see your measurements": "Quem vê as novas notas, e se os jogadores veem suas medições", "Note tool": "Ferramenta de notas", "Pins, drawing, paint and text, with colour and size": "Marcadores, desenho, pintura e texto, com cor e tamanho", "Auto-reveal: off": "Revelar sozinho: não", "Auto-reveal: on": "Revelar sozinho: sim", "Sight": "Visão", "How far heroes see": "Até onde os heróis enxergam",
   "Heroes' tokens uncover the squares they can see as they move. Walls block their sight": "Os tokens dos heróis revelam os quadrados que conseguem ver ao se mover. Paredes bloqueiam a visão",
   "Click from corner to corner to draw walls that block sight and light. Double-click, Enter or Esc to stop": "Clique de canto a canto para desenhar paredes que bloqueiam visão e luz. Clique duplo, Enter ou Esc para parar",
   "Auto-reveal works square by square: line up a grid first (Grid: on, then Adjust grid).": "Revelar sozinho funciona quadrado a quadrado: alinhe uma grade antes (Grade: sim, depois Ajustar grade).",
