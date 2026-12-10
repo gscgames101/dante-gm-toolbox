@@ -218,7 +218,7 @@ h1, h2, h3 { text-wrap: balance; margin: 0; }
 @media (prefers-reduced-motion: reduce) { .tray { transition: none; } }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
 .seg button { min-height: 36px; padding: 0 9px; border: 0; background: transparent; font-size: .8rem; font-weight: 700; letter-spacing: .04em; color: var(--muted); }
-.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
 .last { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
 .last .tot { font-family: var(--mono); font-weight: 700; font-size: 1.6rem; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
 .last .tot.crit { color: var(--good); }
@@ -792,6 +792,8 @@ button.cb-pic { cursor: zoom-in; }
 .map-title svg { flex: none; color: var(--muted); }
 .map-title:hover { border-color: var(--line); }
 /* Fog row: its own line under the drawing tools */
+.panel-off { display: none !important; }
+.map-hint { font-size: 12px; color: var(--muted); }
 .fog-row { flex-basis: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .fog-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .fog-tools[hidden] { display: none; }
@@ -1117,9 +1119,15 @@ button.cb-pic { cursor: zoom-in; }
             </div>
           </div>
           <button type="button" class="btn small ghost" data-act="map-undo" id="mapUndo" disabled>↶ Undo</button>
+          <div class="seg map-panels" role="tablist" aria-label="Map layers">
+            <button type="button" role="tab" data-mpanel="grid" aria-selected="false" title="Grid lines, snapping and square size">Grid</button>
+            <button type="button" role="tab" data-mpanel="fog" aria-selected="false" title="Fog of war, auto-reveal and line of sight">Fog</button>
+            <button type="button" role="tab" data-mpanel="light" aria-selected="false" title="Darkness and lights">Light</button>
+            <button type="button" role="tab" data-mpanel="walls" aria-selected="false" title="Walls and doors: they block light and sight">Walls</button>
+          </div>
           <div class="fog-row" id="fogRow">
-            <button type="button" class="btn small" data-act="fog-toggle" id="fogToggle" aria-pressed="false" title="Hide the map from players and reveal it room by room">Fog: off</button>
-            <span class="fog-tools" id="fogTools" hidden>
+            <button type="button" class="btn small" data-panel="fog" data-act="fog-toggle" id="fogToggle" aria-pressed="false" title="Hide the map from players and reveal it room by room">Fog: off</button>
+            <span class="fog-tools" data-panel="fog" id="fogTools" hidden>
               <span class="seg" role="group" aria-label="Fog tool">
                 <button type="button" data-mtool="reveal-rect" aria-pressed="false" title="Drag a box to reveal a room">Reveal ▭</button>
                 <button type="button" data-mtool="reveal-brush" aria-pressed="false" title="Paint to reveal (size: S/M/L)">Reveal ✎</button>
@@ -1131,20 +1139,26 @@ button.cb-pic { cursor: zoom-in; }
               <button type="button" class="btn small ghost" data-act="fog-reveal-all">Reveal all</button>
               <button type="button" class="btn small ghost" data-act="fog-hide-all">Hide all</button>
               <button type="button" class="btn small" data-act="fog-auto" id="fogAuto" aria-pressed="false" title="Heroes' tokens uncover the squares they can see as they move. Walls block their sight">Auto-reveal: off</button>
+              <button type="button" class="btn small" data-act="fog-los" id="fogLos" aria-pressed="false" title="Each player sees only what their own hero sees right now. Walls and closed doors block sight; explored places stay dimmed">Line of sight: off</button>
               <label class="grid-num" id="fogRangeWrap" hidden title="How far heroes see">Sight <input type="number" id="fogRange" min="5" max="1000" step="5" inputmode="numeric"> ft</label>
-              <button type="button" data-mtool="wall" class="btn small ghost" id="fogWallBtn" aria-pressed="false" hidden title="Click from corner to corner to draw walls that block sight and light. Double-click, Enter or Esc to stop">Walls ▬</button>
             </span>
-            <button type="button" class="btn small" data-act="dark-toggle" id="darkToggle" aria-pressed="false" title="Darkness: players only see what light reaches. Place lights, give tokens torches, and draw walls that block light">Darkness: off</button>
-            <span class="fog-tools" id="darkTools" hidden>
+            <button type="button" class="btn small" data-panel="light" data-act="dark-toggle" id="darkToggle" aria-pressed="false" title="Darkness: players only see what light reaches. Place lights, give tokens torches, and draw walls that block light">Darkness: off</button>
+            <span class="fog-tools" data-panel="light" id="darkTools" hidden>
               <span class="seg" role="group" aria-label="How dark">
                 <button type="button" data-darklevel="dark" aria-pressed="true" title="Unlit places are dark: players see nothing there">Dark</button>
                 <button type="button" data-darklevel="dim" aria-pressed="false" title="The whole map is dim light (dusk, moonlight)">Dim</button>
               </span>
               <span class="seg" role="group" aria-label="Lighting tool">
                 <button type="button" data-mtool="light" aria-pressed="false" title="Tap to place a light; drag one to move it; tap one to change it">Light ✦</button>
-                <button type="button" data-mtool="wall" aria-pressed="false" title="Click from corner to corner to draw walls that block light. Double-click, Enter or Esc to stop">Walls ▬</button>
               </span>
-              <button type="button" class="btn small ghost" data-act="walls-clear" title="Remove every wall on this map">Clear walls</button>
+            </span>
+            <span class="fog-tools" data-panel="walls" id="wallTools">
+              <span class="seg" role="group" aria-label="Walls tool">
+                <button type="button" data-mtool="wall" aria-pressed="false" title="Click from corner to corner to draw walls that block sight and light. Double-click, Enter or Esc to stop">Wall ▬</button>
+                <button type="button" data-mtool="door" aria-pressed="false" title="Tap both ends of a door. Tap a door to open or close it (with Move too)">Door ▯</button>
+              </span>
+              <button type="button" class="btn small ghost" data-act="walls-clear" title="Remove every wall and door on this map">Clear walls</button>
+              <span class="map-hint">Walls and closed doors block light (Light tab) and sight (Fog tab: auto-reveal, line of sight).</span>
             </span>
             <div class="area-bar" id="lightBar" hidden>
               <span class="seg" role="group" aria-label="Light">
@@ -1181,7 +1195,7 @@ button.cb-pic { cursor: zoom-in; }
               <label class="grid-num" id="areaWidthLbl" hidden>Width <input type="number" id="areaWidth" min="5" max="100" step="5" inputmode="numeric"> ft</label>
             </div>
           </div>
-          <div class="grid-row" id="gridRow">
+          <div class="grid-row" data-panel="grid" id="gridRow">
             <button type="button" class="btn small" data-act="grid-toggle" id="gridToggle" aria-pressed="false" title="Show or hide the grid lines. For a map with its own grid drawn on it, line the grid up and keep it hidden: tokens still snap.">Grid: off</button>
             <button type="button" class="btn small" data-act="grid-snap" id="gridSnap" aria-pressed="false" title="Tokens snap to the squares (hold Alt while dragging to place one freely)" hidden>Snap: off</button>
             <button type="button" class="btn small ghost" data-act="grid-adjust" id="gridAdjustBtn" aria-expanded="false" title="Set the square size and line the grid up with the map">Adjust grid</button>
@@ -2043,7 +2057,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-183617';
+const APP_BUILD = '20261210-190127';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4158,7 +4172,7 @@ async function mergeFromFile(monsters, books, groups, assets, mapFolders = [], m
       ...mapFolders.map(({ id, ...f }) => () => db.collection('mapFolders').doc(id).set({ name: f.name, color: f.color, createdAt: f.createdAt || Date.now() })),
       ...maps.filter(m => fix(m.image)).map(({ id, ...m }) => () => db.collection('maps').doc(id).set({
         name: str(m.name) || 'Map', folderId: m.folderId || null, image: fix(m.image), thumb: fix(m.thumb) || '',
-        w: num(m.w, 1000), h: num(m.h, 1000), marks: cleanMarks(m.marks), fog: cleanFog(m.fog), tokens: cleanToks(m.tokens), grid: cleanGrid(m.grid), createdAt: m.createdAt || Date.now() })),
+        w: num(m.w, 1000), h: num(m.h, 1000), marks: cleanMarks(m.marks), fog: cleanFog(m.fog), tokens: cleanToks(m.tokens), grid: cleanGrid(m.grid), light: cleanLight(m.light), walls: cleanWalls(m.walls, m.light), createdAt: m.createdAt || Date.now() })),
       ...heroes.map(h => () => { const { id, ...rest } = cleanHero({ ...h, image: fix(h.image), thumb: fix(h.thumb) }); return db.collection('heroes').doc(h.id).set(rest); }),
       ...tokens.map(t => () => { const c = cleanTokLib({ ...t, image: fix(t.image), thumb: fix(t.thumb) }); const { id, ...rest } = c; return db.collection('tokens').doc(t.id).set(rest); })
     ];
@@ -4198,7 +4212,7 @@ function replaceFromFile(monsters, books, groups, assets, mapFolders = [], maps 
       mirror('shelves', shelves, state.shelves, ({ id, ...x }) => ({ name: x.name, bookIds: x.bookIds, createdAt: x.createdAt || Date.now() }));
       mirror('mapFolders', mapFolders, state.mapFolders, ({ id, ...f }) => ({ name: f.name, color: f.color, createdAt: f.createdAt || Date.now() }));
       mirror('maps', maps, state.maps, ({ id, ...m }) => ({ name: str(m.name) || 'Map', folderId: m.folderId || null, image: m.image, thumb: m.thumb || '',
-        w: num(m.w, 1000), h: num(m.h, 1000), marks: cleanMarks(m.marks), fog: cleanFog(m.fog), tokens: cleanToks(m.tokens), grid: cleanGrid(m.grid), createdAt: m.createdAt || Date.now() }));
+        w: num(m.w, 1000), h: num(m.h, 1000), marks: cleanMarks(m.marks), fog: cleanFog(m.fog), tokens: cleanToks(m.tokens), grid: cleanGrid(m.grid), light: cleanLight(m.light), walls: cleanWalls(m.walls, m.light), createdAt: m.createdAt || Date.now() }));
       mirror('tokens', tokens, state.tokens, t => { const { id, ...rest } = cleanTokLib(t); return rest; });
       mirror('heroes', heroes, state.heroes, h => { const { id, ...rest } = cleanHero(h); return rest; });
       for (let i = 0; i < ops.length; i += 100) {  // map documents can be large, so smaller batches
@@ -5054,6 +5068,12 @@ document.addEventListener('click', async ev => {
   if (t.dataset.tokpick) { placeToken(t.dataset.tokpick); return; }
   if (t.dataset.herorim && state.heroEd) { state.heroEd.genRim = t.dataset.herorim; renderHeroDlg(); return; }
   if (t.dataset.tokrim && state.tokEd) { state.tokEd.rim = t.dataset.tokrim; renderTokDlg(); return; }
+  if (t.dataset.mpanel) {  // Grid | Fog | Light | Walls tabs; the open tab again folds the controls away
+    state.mapPanel = state.mapPanel === t.dataset.mpanel ? '' : t.dataset.mpanel; ls.set('pb-map-panel', state.mapPanel);
+    const own = { grid: /^grid-fit$/, fog: /^(reveal|hide)-/, light: /^light$/, walls: /^(wall|door)$/ };
+    if (Object.entries(own).some(([k, re]) => k !== state.mapPanel && re.test(state.mapTool))) { if (dmViewer) dmViewer.tool.cancelPoly(); state.mapTool = 'move'; }
+    renderMapWork(); return;
+  }
   if (t.dataset.mtool) {
     if (dmViewer) dmViewer.tool.cancelPoly();
     // "Rulers" opens the ruler or the area shapes, whichever was used last
@@ -5224,8 +5244,16 @@ document.addEventListener('click', async ev => {
       const m = curMap(); if (!m) break;
       if (!m.grid) { toast('Auto-reveal works square by square: line up a grid first (Grid: on, then Adjust grid).'); break; }
       const on = !(m.fog && m.fog.auto);
-      changeFog(f => ({ auto: on, range: f.range || 60 }));
-      if (on) { revealNow(m); toast((m.light && m.light.walls.length ? '' : 'Tip: draw walls (the Walls button) so heroes can’t see through them. ') + 'Heroes now uncover what they can see as they move.'); }
+      changeFog(f => ({ auto: on, los: on ? !!f.los : false, range: f.range || 60 }));
+      if (on) { revealNow(m); toast((wallsOf(m).w.length ? '' : 'Tip: draw walls (the Walls tab) so heroes can’t see through them. ') + 'Heroes now uncover what they can see as they move.'); }
+      break;
+    }
+    case 'fog-los': {
+      const m = curMap(); if (!m) break;
+      if (!m.grid) { toast('Line of sight works square by square: line up a grid first (Grid tab, then Adjust grid).'); break; }
+      const on = !(m.fog && m.fog.los);
+      changeFog(f => ({ los: on, auto: on || !!f.auto, range: f.range || 60 }));
+      if (on) { revealNow(m); toast(LANG === 'pt' ? 'Linha de visão ligada: cada jogador vê só o que o seu herói vê agora; o que já foi explorado fica escurecido.' : 'Line of sight is on: each player sees only what their hero sees right now; explored places stay dimmed.'); }
       break;
     }
     case 'dark-toggle': {
@@ -5235,7 +5263,7 @@ document.addEventListener('click', async ev => {
       if (turningOn) { state.mapTool = 'light'; renderMapWork(); toast(m.grid ? 'Darkness is on. Tap to place lights, or give a token a light; draw walls to block it.' : 'Darkness is on. Tip: line up a grid first so light distances in feet are right.'); }
       break;
     }
-    case 'walls-clear': { const m = curMap(); if (m && m.light && m.light.walls.length) { changeLight(L => ({ ...L, walls: [] })); toast('Walls cleared. Undo brings them back.'); } break; }
+    case 'walls-clear': { const m = curMap(); if (m && (wallsOf(m).w.length || wallsOf(m).d.length)) { changeWalls(() => ({ w: [], d: [] })); toast('Walls cleared. Undo brings them back.'); } break; }
     case 'light-remove': { const id = state.selLight; state.selLight = null; changeLight(L => ({ ...L, lights: L.lights.filter(x => x.id !== id) })); break; }
     case 'notes-menu': {
       const mnu = $('#notesMenu'); mnu.hidden = !mnu.hidden; t.setAttribute('aria-expanded', String(!mnu.hidden));
@@ -5405,6 +5433,7 @@ function setMapListOff(off) {
   ls.set('pb-maplist-off', off ? '1' : '');
 }
 setMapListOff(ls.get('pb-maplist-off', '') === '1');
+state.mapPanel = ls.get('pb-map-panel', 'grid');
 $('#trayToggle').addEventListener('click', e => {
   const more = $('#trayMore'); more.hidden = !more.hidden;
   e.currentTarget.setAttribute('aria-expanded', String(!more.hidden));
@@ -5618,6 +5647,7 @@ const cleanFog = f => f && typeof f === 'object'
 function cleanSeen(f) {
   const out = {};
   if (f.auto) out.auto = true;
+  if (f.auto && f.los) out.los = true;  // line of sight: players see only what their hero sees right now (needs auto-reveal)
   if (Number.isFinite(+f.range) && +f.range > 0) out.range = Math.min(1000, Math.max(5, Math.round(+f.range)));
   const sg = f.sg && +f.sg.s >= 4 ? { s: +f.sg.s, x: +f.sg.x || 0, y: +f.sg.y || 0 } : null;
   if (sg && Array.isArray(f.seen) && f.seen.length) { const a = f.seen.slice(0, 60000).map(v => Math.round(+v) || 0); a.length -= a.length % 2; out.seen = a; out.sg = sg; }
@@ -5933,10 +5963,27 @@ const ftNum = v => Math.max(0, Math.min(600, Math.round(+v) || 0));
 function cleanLight(L) {
   if (!L || typeof L !== 'object') return null;
   const n = v => Number.isFinite(+v) ? Math.round(+v) : 0;
-  const walls = (Array.isArray(L.walls) ? L.walls : []).slice(0, 8000).map(n); walls.length -= walls.length % 4;
   const lights = (Array.isArray(L.lights) ? L.lights : []).filter(x => x && typeof x.id === 'string' && Number.isFinite(+x.x) && Number.isFinite(+x.y))
     .slice(0, 200).map(x => ({ id: x.id.slice(0, 16), x: n(x.x), y: n(x.y), b: ftNum(x.b), d: ftNum(x.d), ...(lightCol(x.c) ? { c: x.c } : {}) }));
-  return { on: !!L.on, level: L.level === 'dim' ? 'dim' : 'dark', walls, lights };
+  return { on: !!L.on, level: L.level === 'dim' ? 'dim' : 'dark', lights };
+}
+/* Walls: their own layer (map.walls), used by darkness (light stops at them) and by sight (heroes can't see through them).
+   map.walls = {w: [x1, y1, x2, y2, …] wall segments, d: [{id, x1, y1, x2, y2, o}] doors (o = open: lets light and sight through)}.
+   Old maps kept their walls in map.light.walls: those are carried over. */
+function cleanWalls(W, L) {
+  const n = v => Number.isFinite(+v) ? Math.round(+v) : 0;
+  const src = W && typeof W === 'object' ? W : { w: L && Array.isArray(L.walls) ? L.walls : [] };
+  const w = (Array.isArray(src.w) ? src.w : []).slice(0, 8000).map(n); w.length -= w.length % 4;
+  const d = (Array.isArray(src.d) ? src.d : []).filter(x => x && typeof x.id === 'string').slice(0, 400)
+    .map(x => ({ id: x.id.slice(0, 16), x1: n(x.x1), y1: n(x.y1), x2: n(x.x2), y2: n(x.y2), o: !!x.o }));
+  return { w, d };
+}
+const wallsOf = m => m.walls || { w: [], d: [] };
+// What blocks light and sight: every wall, and every closed door.
+function blockers(m) {
+  const W = wallsOf(m), out = W.w.slice();
+  for (const x of W.d) if (!x.o) out.push(x.x1, x.y1, x.x2, x.y2);
+  return out;
 }
 const cleanLt = v => v && typeof v === 'object' && (+v.b > 0 || +v.d > 0) ? { b: ftNum(v.b), d: ftNum(v.d), ...(lightCol(v.c) ? { c: v.c } : {}) } : null;
 // Map pixels per foot: from the grid (or the size a grid would have).
@@ -5983,11 +6030,11 @@ function wallBetween(walls, a, b) {
   return false;
 }
 // The light data a screen draws from: players get it from the GM ready-made (sources and scale included).
-const lightView = m => m.light && m.light.src ? m.light : m.light ? { ...m.light, src: lightSources(m), px: pxPerFt(m) } : null;
+const lightView = m => m.light && m.light.src ? m.light : m.light ? { ...m.light, walls: blockers(m), src: lightSources(m), px: pxPerFt(m) } : null;
 // Is a point lit (bright or dim light reaches it)?
 function isLit(m, pt) {
   const L = lightView(m); if (!L || !L.on) return true;
-  return L.src.some(s => { const r = (s.b + s.d) * L.px; return r > 0 && Math.hypot(pt.x - s.x, pt.y - s.y) <= r && !wallBetween(L.walls, s, pt); });
+  return L.src.some(s => { const r = (s.b + s.d) * L.px; return r > 0 && Math.hypot(pt.x - s.x, pt.y - s.y) <= r && !wallBetween(L.walls || [], s, pt); });
 }
 // Players don't see creatures standing in the dark (their own heroes they always see).
 const darkHides = (m, t) => !!(m.light && m.light.on && m.light.level === 'dark' && !t.pc && !isLit(m, t));
@@ -6022,17 +6069,33 @@ function darkSvg(m, dm, id) {
   return html;
 }
 // The GM's view of walls and lights while lighting is on (players never see these).
-function lightEditSvg(m) {
-  const L = m.light, sight = !!(m.fog && m.fog.on && m.fog.auto); if (!L || !(L.on || sight)) return '';
-  const k = 1 / (dmViewer ? dmViewer.s : 1), edit = state.mapTool === 'wall' || state.mapTool === 'light' || state.mapTool === 'erase';
+// Walls (pink) and doors (orange; dashed when open) on the GM's screen: bold while editing them, faint otherwise.
+function wallsSvg(m) {
+  const W = wallsOf(m); if (!W.w.length && !W.d.length) return '';
+  const inUse = (m.light && m.light.on) || (m.fog && m.fog.on && m.fog.auto);
+  const edit = state.mapPanel === 'walls' || state.mapTool === 'wall' || state.mapTool === 'door' || state.mapTool === 'erase';
+  if (!edit && !inUse) return '';
+  const k = 1 / (dmViewer ? dmViewer.s : 1);
   let out = '';
-  if (L.walls.length) {
-    let d = ''; for (let i = 0; i + 3 < L.walls.length; i += 4) d += `M${L.walls[i]} ${L.walls[i + 1]}L${L.walls[i + 2]} ${L.walls[i + 3]}`;
+  if (W.w.length) {
+    let d = ''; for (let i = 0; i + 3 < W.w.length; i += 4) d += `M${W.w[i]} ${W.w[i + 1]}L${W.w[i + 2]} ${W.w[i + 3]}`;
     out += `<path d="${d}" stroke="#000" stroke-width="${(edit ? 6 : 4) * k}" stroke-linecap="round" opacity="${edit ? 0.9 : 0.5}"/>`
       + `<path d="${d}" stroke="#d64fa8" stroke-width="${(edit ? 3.5 : 2) * k}" stroke-linecap="round" opacity="${edit ? 1 : 0.6}"/>`;
   }
+  for (const x of W.d) {  // doors show clearly: the GM opens and closes them during play (tap one with Move)
+    const mx = (x.x1 + x.x2) / 2, my = (x.y1 + x.y2) / 2;
+    out += `<line x1="${x.x1}" y1="${x.y1}" x2="${x.x2}" y2="${x.y2}" stroke="#000" stroke-width="${7 * k}" stroke-linecap="round" opacity="0.8"/>`
+      + `<line x1="${x.x1}" y1="${x.y1}" x2="${x.x2}" y2="${x.y2}" stroke="#f08a24" stroke-width="${4 * k}" stroke-linecap="round"${x.o ? ` stroke-dasharray="${5 * k} ${6 * k}"` : ''}/>`
+      + `<circle cx="${mx}" cy="${my}" r="${7 * k}" fill="${x.o ? '#1d1d1d' : '#f08a24'}" stroke="#f08a24" stroke-width="${2 * k}"/>`;
+  }
+  return out;
+}
+function lightEditSvg(m) {
+  const L = m.light; if (!L || !L.on) return '';
+  const k = 1 / (dmViewer ? dmViewer.s : 1);
+  let out = '';
   const P = pxPerFt(m);
-  if (L.on) for (const x of L.lights) {
+  for (const x of L.lights) {
     const sel = state.mapTool === 'light' && state.selLight === x.id;
     if (sel) out += `<circle cx="${x.x}" cy="${x.y}" r="${x.b * P}" fill="none" stroke="#f2c53d" stroke-width="${1.5 * k}" stroke-dasharray="${6 * k} ${4 * k}"/>`
       + `<circle cx="${x.x}" cy="${x.y}" r="${(x.b + x.d) * P}" fill="none" stroke="#f2c53d" stroke-opacity="0.6" stroke-width="${1.5 * k}" stroke-dasharray="${3 * k} ${5 * k}"/>`;
@@ -6041,9 +6104,20 @@ function lightEditSvg(m) {
   }
   return out;
 }
+// The door nearest the point (within a few pixels on screen).
+function doorAt(m, pt, s) {
+  let best = null, bd = 12 / s;
+  for (const x of wallsOf(m).d) {
+    const ex = x.x2 - x.x1, ey = x.y2 - x.y1, l = ex * ex + ey * ey;
+    const t = l ? Math.max(0, Math.min(1, ((pt.x - x.x1) * ex + (pt.y - x.y1) * ey) / l)) : 0;
+    const d = Math.hypot(pt.x - (x.x1 + t * ex), pt.y - (x.y1 + t * ey)); if (d < bd) { bd = d; best = x; }
+  }
+  return best;
+}
+const toggleDoor = id => changeWalls(W => ({ ...W, d: W.d.map(x => x.id === id ? { ...x, o: !x.o } : x) }));
 const lightAt = (m, pt, s) => { const L = m.light; if (!L) return null; return L.lights.slice().reverse().find(x => Math.hypot(pt.x - x.x, pt.y - x.y) * s <= 16) || null; };
 function wallAt(m, pt, s) {
-  const w = (m.light && m.light.walls) || [];
+  const w = wallsOf(m).w;
   let best = -1, bd = 10 / s;
   for (let i = 0; i + 3 < w.length; i += 4) {
     const ex = w[i + 2] - w[i], ey = w[i + 3] - w[i + 1], l = ex * ex + ey * ey;
@@ -6054,7 +6128,7 @@ function wallAt(m, pt, s) {
 }
 // A wall point snaps to a nearby wall end (to close rooms), else to a nearby grid corner.
 function wallSnap(m, pt, s) {
-  const w = (m.light && m.light.walls) || [];
+  const W = wallsOf(m), w = [...W.w, ...W.d.flatMap(x => [x.x1, x.y1, x.x2, x.y2])];
   for (let i = 0; i + 1 < w.length; i += 2) if (Math.hypot(pt.x - w[i], pt.y - w[i + 1]) * s < 12) return { x: w[i], y: w[i + 1] };
   const g = m.grid;
   if (g && g.snap) { const c = gridCorner(g, pt); if (Math.hypot(pt.x - c.x, pt.y - c.y) < g.s * 0.25) return { x: Math.round(c.x), y: Math.round(c.y) }; }
@@ -6064,8 +6138,18 @@ function wallSnap(m, pt, s) {
 function changeLight(fn) {
   const m = curMap(); if (!m || !state.canWrite) return;
   pushMapUndo(m);
-  const L = m.light || { on: false, level: 'dark', walls: [], lights: [] };
-  m.light = fn({ ...L, walls: L.walls.slice(), lights: L.lights.slice() });
+  const L = m.light || { on: false, level: 'dark', lights: [] };
+  m.light = fn({ ...L, lights: L.lights.slice() });
+  renderMapWork(); $('#mapUndo').disabled = false;
+  saveMarksSoon(m);
+}
+/* Change the current map's walls and doors (with undo); heroes may see more (or less) afterwards. */
+function changeWalls(fn) {
+  const m = curMap(); if (!m || !state.canWrite) return;
+  pushMapUndo(m);
+  const W = wallsOf(m);
+  m.walls = fn({ w: W.w.slice(), d: W.d.map(x => ({ ...x })) });
+  autoReveal(m);
   renderMapWork(); $('#mapUndo').disabled = false;
   saveMarksSoon(m);
 }
@@ -6136,7 +6220,7 @@ function fogOpHas(o, pt) {
 function autoReveal(m) {
   const f = m.fog, g = m.grid; if (!f || !f.on || !f.auto || !g) return false;
   const heroes = resolveTokens(m).filter(t => t.pc && !t.hidden); if (!heroes.length) return false;
-  const walls = (m.light && m.light.walls) || [], R = (f.range || 60) * g.s / (g.ft || 5);
+  const walls = blockers(m), R = (f.range || 60) * g.s / (g.ft || 5);
   let sg = f.sg, seen = f.seen || [];
   if (!sg || Math.abs(sg.s - g.s) > 0.01 || Math.abs(sg.x - g.x) > 0.01 || Math.abs(sg.y - g.y) > 0.01) {
     // the grid moved since: carry the seen squares over to the new grid by their centres
@@ -6441,14 +6525,14 @@ let dmDrawnS = 1, dmZoomT = 0;
 function dmZoomRedraw() {
   // only while something measured is on the map (its labels are sized for the screen)
   if (dmZoomT || !dmViewer || Math.abs(Math.log(dmViewer.s / dmDrawnS)) < 0.08) return;
-  const m = curMap(); if (!m || !(state.ruler || state.area || playerMeasures(m).length || (m.light && (m.light.on || (m.fog && m.fog.auto))))) return;
+  const m = curMap(); if (!m || !(state.ruler || state.area || playerMeasures(m).length || (m.light && m.light.on) || (m.fog && m.fog.auto) || wallsOf(m).d.length)) return;
   dmZoomT = setTimeout(() => { dmZoomT = 0; drawDmMarks(); }, 40);
 }
 function drawDmMarks(extra, fogPreview) {
   const m = curMap(); if (!m) return;
   dmDrawnS = dmViewer ? dmViewer.s : 1;
   // The DM sees fog as a shade under their marks (so marks stay editable); fogPreview = fog with the step being drawn.
-  $('#mapSvg').innerHTML = gridSvg(m, 'dm', state.gridAdjust) + darkSvg(m, true, 'dm') + fogSvg(fogPreview ? { ...m, fog: fogPreview } : m, true, 'dm') + marksSvg(m, m.marks, true) + lightEditSvg(m) + (extra || '') + (state.mapTool === 'ruler' ? rulerSvg(m) : '') + (state.mapTool === 'area' ? areaSvg(m) : '')
+  $('#mapSvg').innerHTML = gridSvg(m, 'dm', state.gridAdjust) + darkSvg(m, true, 'dm') + fogSvg(fogPreview ? { ...m, fog: fogPreview } : m, true, 'dm') + marksSvg(m, m.marks, true) + wallsSvg(m) + lightEditSvg(m) + (extra || '') + (state.mapTool === 'ruler' ? rulerSvg(m) : '') + (state.mapTool === 'area' ? areaSvg(m) : '')
     + playerMeasures(m).map(d => measureDraw(d, 1 / (dmViewer ? dmViewer.s : 1))).join('');
   if (state.mapTool === 'ruler') renderAreaBar();
   if (state.shownMap && state.shownMap.id === m.id) {
@@ -6482,11 +6566,14 @@ function renderMapWork() {
   const autoOn = fogOn && !!m.fog.auto;
   $('#fogAuto').setAttribute('aria-pressed', String(autoOn)); $('#fogAuto').textContent = autoOn ? 'Auto-reveal: on' : 'Auto-reveal: off';
   $('#fogRangeWrap').hidden = !autoOn;
+  const losOn = autoOn && !!m.fog.los;
+  $('#fogLos').setAttribute('aria-pressed', String(losOn)); $('#fogLos').textContent = losOn ? 'Line of sight: on' : 'Line of sight: off';
   if (autoOn && document.activeElement !== $('#fogRange')) $('#fogRange').value = m.fog.range || 60;
   const darkOn = !!(m.light && m.light.on);
-  $('#fogWallBtn').hidden = !autoOn || darkOn;  // walls block sight too; with Darkness on, they're in its tools
   if (!darkOn && state.mapTool === 'light') state.mapTool = 'move';  // lighting tools only while darkness is on
-  if (!darkOn && !autoOn && state.mapTool === 'wall') state.mapTool = 'move';
+  // Grid | Fog | Light | Walls: only the chosen tab's controls show (tap it again to fold them away)
+  document.querySelectorAll('[data-mpanel]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mpanel === state.mapPanel)));
+  document.querySelectorAll('#mapTools [data-panel]').forEach(el => el.classList.toggle('panel-off', el.dataset.panel !== state.mapPanel));
   $('#darkToggle').setAttribute('aria-pressed', String(darkOn)); $('#darkToggle').textContent = darkOn ? 'Darkness: on' : 'Darkness: off';
   $('#darkTools').hidden = !darkOn;
   document.querySelectorAll('[data-darklevel]').forEach(b => b.setAttribute('aria-pressed', String(!!m.light && b.dataset.darklevel === m.light.level)));
@@ -6499,7 +6586,7 @@ function renderMapWork() {
   $('#notesBtn').textContent = (LANG === 'pt' ? 'Notas' : 'Notes') + (noteTool ? ' · ' + trStr(noteTool) : '') + ' ▾';
   $('#mapStage').classList.toggle('drawing', state.mapTool !== 'move');
   if (!dmViewer) {
-    dmViewer = makeViewer($('#mapStage'), $('#mapCanvas')); dmViewer.tool = dmTool(); dmViewer.onTap = pt => { if (state.selTok) { state.selTok = null; drawDmTokens(); } editMarkAt(pt); };
+    dmViewer = makeViewer($('#mapStage'), $('#mapCanvas')); dmViewer.tool = dmTool(); dmViewer.onTap = pt => { if (state.selTok) { state.selTok = null; drawDmTokens(); } const m = curMap(), dr = m && state.canWrite && doorAt(m, pt, dmViewer.s); if (dr) { toggleDoor(dr.id); return; } editMarkAt(pt); };
     // Sync view: each pan/zoom goes to the players (a few times a second at most) while this map is on their screen.
     dmViewer.onChange = () => { if (state.mapSync && state.shownMap && state.shownMap.id === state.mapId) viewPushSoon(); dmZoomRedraw(); };
     // Polygon fog tool: a line follows the pointer; double-click or Enter closes the shape, Esc cancels it.
@@ -6528,7 +6615,7 @@ function openMap(id) {
   requestAnimationFrame(() => dmViewer && dmViewer.fit());
 }
 /* Change the current map's marks (with undo), save shortly after, and update the players if it's on their screen. */
-const mapSnap = m => JSON.stringify({ marks: m.marks, fog: m.fog || null, tokens: m.tokens || [], grid: m.grid || null, light: m.light || null });  // one undo step (marks, fog, tokens, grid, lighting)
+const mapSnap = m => JSON.stringify({ marks: m.marks, fog: m.fog || null, tokens: m.tokens || [], grid: m.grid || null, light: m.light || null, walls: m.walls || null });  // one undo step (marks, fog, tokens, grid, lighting)
 function pushMapUndo(m) { state.mapUndo.push(mapSnap(m)); if (state.mapUndo.length > 60) state.mapUndo.shift(); }
 function changeMarks(fn) {
   const m = curMap(); if (!m || !state.canWrite) return;
@@ -6566,7 +6653,7 @@ function changeFog(fn) {
 function saveMarksSoon(m) {
   mapDirtyId = m.id; clearTimeout(mapSaveT);
   mapSaveT = setTimeout(async () => {
-    try { await state.db.collection('maps').doc(m.id).update({ marks: m.marks, fog: m.fog || null, tokens: m.tokens || [], grid: m.grid || null, light: m.light || null, updatedAt: Date.now() }); }
+    try { await state.db.collection('maps').doc(m.id).update({ marks: m.marks, fog: m.fog || null, tokens: m.tokens || [], grid: m.grid || null, light: m.light || null, walls: m.walls || null, updatedAt: Date.now() }); }
     catch { toast('Couldn’t save the map marks. They’re still here; they’ll save with the next change.'); }
     finally { if (mapDirtyId === m.id) mapDirtyId = null; }
   }, 500);
@@ -6575,7 +6662,7 @@ function saveMarksSoon(m) {
 function undoMarks() {
   const m = curMap(); if (!m || !state.mapUndo.length) return;
   const o = JSON.parse(state.mapUndo.pop());
-  if (Array.isArray(o)) m.marks = o; else { m.marks = o.marks; m.fog = o.fog; m.tokens = o.tokens || []; if ('grid' in o) m.grid = o.grid; if ('light' in o) m.light = o.light; }
+  if (Array.isArray(o)) m.marks = o; else { m.marks = o.marks; m.fog = o.fog; m.tokens = o.tokens || []; if ('grid' in o) m.grid = o.grid; if ('light' in o) m.light = o.light; if ('walls' in o) m.walls = o.walls; }
   renderMapWork(); $('#mapUndo').disabled = !state.mapUndo.length;
   saveMarksSoon(m);
 }
@@ -6633,7 +6720,7 @@ function dmTool() {
         if (hit) { state.selLight = hit.id; lightDrag = { id: hit.id, before: mapSnap(m), moved: false, cx: e.clientX, cy: e.clientY, dx: pt.x - hit.x, dy: pt.y - hit.y }; renderLightBar(); drawDmMarks(); }
         return true;
       }
-      if (state.mapTool === 'wall') return true;  // corners are placed on release
+      if (state.mapTool === 'wall' || state.mapTool === 'door') return true;  // corners are placed on release
       if (state.mapTool === 'area') {
         if (!m.grid) { toast('Areas need a grid. Tap Grid or Adjust grid first.'); return false; }
         let tokId = null;
@@ -6799,18 +6886,30 @@ function dmTool() {
       }
       if (state.mapTool === 'wall') {
         const q = wallSnap(m, pt, dmViewer.s);
-        if (!wall) { wall = q; hoverPt = q; drawWall(); if (!(m.light && m.light.walls.length)) toast('Click the next corner of the wall. Double-click, Enter or Esc to stop.'); return; }
+        if (!wall) { wall = q; hoverPt = q; drawWall(); if (!wallsOf(m).w.length) toast('Click the next corner of the wall. Double-click, Enter or Esc to stop.'); return; }
         if (q.x === wall.x && q.y === wall.y) { endWall(); return; }  // the same corner again (a double-click): stop
         const a = wall; wall = q; hoverPt = q;
-        changeLight(L => ({ ...L, walls: [...L.walls, a.x, a.y, q.x, q.y] }));
+        changeWalls(W => ({ ...W, w: [...W.w, a.x, a.y, q.x, q.y] }));
         drawWall();
         return;
       }
+      if (state.mapTool === 'door') {  // tap a door to open or close it; else two taps make a new door
+        const hitDoor = !wall && doorAt(m, pt, dmViewer.s);
+        if (hitDoor) { toggleDoor(hitDoor.id); return; }
+        const q = wallSnap(m, pt, dmViewer.s);
+        if (!wall) { wall = q; hoverPt = q; drawWall(); if (!wallsOf(m).d.length) toast('Now tap the other end of the door. Tap a door to open or close it.'); return; }
+        const a = wall; endWall();
+        if (a.x === q.x && a.y === q.y) return;
+        changeWalls(W => ({ ...W, d: [...W.d, { id: newMarkId(), x1: a.x, y1: a.y, x2: q.x, y2: q.y, o: false }] }));
+        return;
+      }
       if (state.mapTool === 'erase') {
-        const hit = hitMark(m, m.marks, pt, dmViewer.s), lt = !hit && lightAt(m, pt, dmViewer.s), wi = hit || lt ? -1 : wallAt(m, pt, dmViewer.s);
+        const hit = hitMark(m, m.marks, pt, dmViewer.s), lt = !hit && m.light && m.light.on && lightAt(m, pt, dmViewer.s);
+        const dr = !hit && !lt && doorAt(m, pt, dmViewer.s), wi = hit || lt || dr ? -1 : wallAt(m, pt, dmViewer.s);
         if (hit) changeMarks(marks => marks.filter(x => x.id !== hit.id));
         else if (lt) changeLight(L => ({ ...L, lights: L.lights.filter(x => x.id !== lt.id) }));
-        else if (wi >= 0) changeLight(L => { const w = L.walls.slice(); w.splice(wi, 4); return { ...L, walls: w }; });
+        else if (dr) changeWalls(W => ({ ...W, d: W.d.filter(x => x.id !== dr.id) }));
+        else if (wi >= 0) changeWalls(W => { const w = W.w.slice(); w.splice(wi, 4); return { ...W, w }; });
         else toast('Tap right on a mark, a light or a wall to erase it.');
       } else if (state.mapTool === 'pin' || state.mapTool === 'text') {
         openMarkDlg({ id: newMarkId(), k: state.mapTool, c: state.mapColor, vis: state.mapVis, x: Math.round(pt.x), y: Math.round(pt.y),
@@ -6885,16 +6984,19 @@ function publicMap() {
     const pm = !SITE && state.shownMap && (readPub() || {}).map;
     return pm && pm.id === state.shownMap.id ? pm : null;
   }
+  const g = m.grid, sight = m.fog && m.fog.on && m.fog.auto && m.fog.los && g ? { walls: blockers(m), r: (m.fog.range || 60) * g.s / (g.ft || 5), sq: g.s } : null;
   return { id: m.id, name: m.name, image: m.image, w: m.w, h: m.h, marks: m.marks.filter(k => k.vis !== 'dm'),
     fog: m.fog && m.fog.on ? m.fog : null,
     grid: m.grid && m.grid.on ? m.grid : null,
     // lighting: the walls and every light (tokens' included), ready to draw; a hidden monster's torch still lights the room
-    light: m.light && m.light.on ? { on: true, level: m.light.level, walls: m.light.walls, src: lightSources(m), px: pxPerFt(m) } : null,
+    light: m.light && m.light.on ? { on: true, level: m.light.level, walls: blockers(m), src: lightSources(m), px: pxPerFt(m) } : null,
     measure: measureData(m),
     pmeasures: playerMeasures(m),
     lang: LANG,
     // tokens: not ones linked to a hidden monster, and not ones under fog
-    tokens: resolveTokens(m).filter(t => !t.hidden && !isFogged(m, t) && !darkHides(m, t)).map(({ hidden, pc, ...t }) => t),
+    tokens: resolveTokens(m).filter(t => !t.hidden && !isFogged(m, t) && !darkHides(m, t)).map(({ hidden, pc, hero, ...t }) => sight ? { ...t, pc, hero } : t),
+    // line of sight: each player's screen works out what their own hero sees, from these walls and range
+    sight,
     // "Sync view": the part of the map the DM is looking at, so players see the same (only while the DM has this map open)
     view: state.mapSync && dmViewer && state.mapId === m.id && $('#mapsView').dataset.mview === 'map' ? dmViewer.getView() : null,
     sentAt: state.shownMap.sentAt };
@@ -6932,11 +7034,41 @@ function pvMeasureData(m) {
   const d = state.pvTool === 'ruler' ? rulerData(m, state.pvRuler) : state.pvTool === 'area' ? areaData(m, null, state.pvArea) : null;
   return d ? { ...d, map: m.id } : null;
 }
+/* Line of sight on players' screens: a player sees what their own hero sees right now; places explored before stay
+   on screen, dimmed, without the creatures in them. Someone with no hero on the map (or the GM's preview) sees what the party sees. */
+function sightViewers(m) {
+  const toks = (m.tokens || []).filter(t => t.pc);
+  const mine = state.me && state.me.heroId ? toks.filter(t => t.hero === state.me.heroId) : [];
+  return mine.length ? mine : toks;
+}
+function inSight(m, pt) {
+  const S = m.sight; if (!S) return true;
+  return sightViewers(m).some(v => Math.hypot(pt.x - v.x, pt.y - v.y) <= S.r && !wallBetween(S.walls || [], v, pt));
+}
+let sightCache = { key: '', html: '' };
+function sightSvg(m, id) {
+  const S = m.sight; if (!S) return '';
+  const vs = sightViewers(m), W = m.w || 1000, H = m.h || 1000;
+  const key = JSON.stringify([id, W, H, S, vs.map(v => [v.x, v.y])]);
+  if (sightCache.key === key) return sightCache.html;
+  const poly = rs => rs.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join(' ');
+  let seen = '';
+  for (const v of vs) {
+    const rays = litRays(S.walls || [], v.x, v.y, S.r);
+    seen += `<polygon points="${poly(rays.map(q => ({ x: v.x + Math.cos(q.a) * Math.min(q.r, S.r), y: v.y + Math.sin(q.a) * Math.min(q.r, S.r) })))}" fill="#000"/>`;
+  }
+  const soft = Math.max(1.5, (S.sq || 50) * 0.15).toFixed(1);
+  const html = `<defs><filter id="sightsoft-${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feGaussianBlur stdDeviation="${soft}"/></filter>`
+    + `<mask id="sight-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><g filter="url(#sightsoft-${id})">${seen}</g></mask></defs>`
+    + `<rect width="${W}" height="${H}" fill="#0b0b10" opacity="0.62" mask="url(#sight-${id})" pointer-events="none"/>`;
+  sightCache = { key, html };
+  return html;
+}
 function pvSvgHtml(m) {
   const k = 1 / (pvViewer && pvViewer.s || 1), mine = state.me ? state.me.heroId : null;
   pvDrawnS = pvViewer ? pvViewer.s : 1;
   const others = (Array.isArray(m.pmeasures) ? m.pmeasures : []).filter(d => d && d.hero !== mine).map(d => measureDraw(cleanMeasure(d, d.who), k)).join('');
-  return gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false) + darkSvg(m, false, 'pv') + fogSvg(m, false, 'pv')  // darkness and fog on top: they hide marks too
+  return gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false) + sightSvg(m, 'pv') + darkSvg(m, false, 'pv') + fogSvg(m, false, 'pv')  // darkness and fog on top: they hide marks too
     + measureDraw(cleanMeasure(m.measure, ''), k) + others + measureDraw(pvMeasureData(m), k);
 }
 // Measurement labels and lines are sized for the screen: redraw them after zooming (once per frame at most).
@@ -7003,7 +7135,7 @@ const pvCanMove = t => !!(SITE && SITE.seatMove && state.role === 'player' && !s
 let pvMoveWait = null;  // a move sent but not yet seen on the map: put the token back if the DM's app doesn't take it
 function pvDrawToks() {
   const m = state.pvMapData; if (!m) return;
-  $('#pvToks').innerHTML = tokensHtml(m.tokens || [], { turn: state.pvTurnId });
+  $('#pvToks').innerHTML = tokensHtml((m.tokens || []).filter(t => t.pc || inSight(m, t)), { turn: state.pvTurnId });  // creatures out of sight: not shown
   (m.tokens || []).forEach(t => { if (pvCanMove(t)) { const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(t.id)}"]`); if (el) el.classList.add('mine'); } });
 }
 function pvMoveTool() {
@@ -7164,7 +7296,8 @@ function resolveTokens(m) {
     const L = tokLib(t.tid); if (!L) return null;
     const c = tokFighter(L);
     return { id: t.id, x: t.x, y: t.y, s: t.s, name: L.name, img: L.thumb || L.image, rim: L.rim, link: c ? c.id : '', hidden: !!(c && c.hidden) || !!t.h,  // hidden in the initiative, or hidden on this map
-      pc: !!(c && c.kind === 'pc') || (state.heroes || []).some(h => h.tokenId === L.id) };
+      pc: !!(c && c.kind === 'pc') || (state.heroes || []).some(h => h.tokenId === L.id),
+      hero: (c && c.kind === 'pc' && c.heroId) || ((state.heroes || []).find(h => h.tokenId === L.id) || {}).id || '' };
   }).filter(Boolean);
 }
 function tokensHtml(list, opt = {}) {
@@ -8124,12 +8257,20 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Hide the map list": "Esconder a lista de mapas", "Show the map list": "Mostrar a lista de mapas", "GM": "Mestre", "Who sees new notes, and whether players see your measurements": "Quem vê as novas notas, e se os jogadores veem suas medições", "Note tool": "Ferramenta de notas", "Pins, drawing, paint and text, with colour and size": "Marcadores, desenho, pintura e texto, com cor e tamanho", "Auto-reveal: off": "Revelar sozinho: não", "Auto-reveal: on": "Revelar sozinho: sim", "Sight": "Visão", "How far heroes see": "Até onde os heróis enxergam",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Map layers": "Camadas do mapa", "Grid": "Grade", "Fog": "Névoa", "Walls": "Paredes", "Grid lines, snapping and square size": "Linhas da grade, encaixe e tamanho do quadrado",
+  "Fog of war, auto-reveal and line of sight": "Névoa de guerra, revelação automática e linha de visão", "Darkness and lights": "Escuridão e luzes",
+  "Walls and doors: they block light and sight": "Paredes e portas: bloqueiam luz e visão", "Walls tool": "Ferramenta de paredes", "Wall ▬": "Parede ▬", "Door ▯": "Porta ▯",
+  "Tap both ends of a door. Tap a door to open or close it (with Move too)": "Toque nas duas pontas de uma porta. Toque numa porta para abrir ou fechar (com Mover também)",
+  "Remove every wall and door on this map": "Remover todas as paredes e portas deste mapa",
+  "Walls and closed doors block light (Light tab) and sight (Fog tab: auto-reveal, line of sight).": "Paredes e portas fechadas bloqueiam a luz (aba Luz) e a visão (aba Névoa: revelação automática, linha de visão).",
+  "Now tap the other end of the door. Tap a door to open or close it.": "Agora toque na outra ponta da porta. Toque numa porta para abrir ou fechar.", "Line of sight: on": "Linha de visão: ligada", "Line of sight: off": "Linha de visão: desligada",
+  "Each player sees only what their own hero sees right now. Walls and closed doors block sight; explored places stay dimmed": "Cada jogador vê só o que o seu herói vê agora. Paredes e portas fechadas bloqueiam a visão; o que já foi explorado fica escurecido",
+  "Line of sight works square by square: line up a grid first (Grid tab, then Adjust grid).": "A linha de visão funciona quadrado a quadrado: alinhe uma grade primeiro (aba Grade, depois Ajustar grade).", "Hide the map list": "Esconder a lista de mapas", "Show the map list": "Mostrar a lista de mapas", "GM": "Mestre", "Who sees new notes, and whether players see your measurements": "Quem vê as novas notas, e se os jogadores veem suas medições", "Note tool": "Ferramenta de notas", "Pins, drawing, paint and text, with colour and size": "Marcadores, desenho, pintura e texto, com cor e tamanho", "Auto-reveal: off": "Revelar sozinho: não", "Auto-reveal: on": "Revelar sozinho: sim", "Sight": "Visão", "How far heroes see": "Até onde os heróis enxergam",
   "Heroes' tokens uncover the squares they can see as they move. Walls block their sight": "Os tokens dos heróis revelam os quadrados que conseguem ver ao se mover. Paredes bloqueiam a visão",
   "Click from corner to corner to draw walls that block sight and light. Double-click, Enter or Esc to stop": "Clique de canto a canto para desenhar paredes que bloqueiam visão e luz. Clique duplo, Enter ou Esc para parar",
   "Auto-reveal works square by square: line up a grid first (Grid: on, then Adjust grid).": "Revelar sozinho funciona quadrado a quadrado: alinhe uma grade antes (Grade: sim, depois Ajustar grade).",
   "Heroes now uncover what they can see as they move.": "Agora os heróis revelam o que conseguem ver ao se mover.",
-  "Tip: draw walls (the Walls button) so heroes can’t see through them. Heroes now uncover what they can see as they move.": "Dica: desenhe paredes (botão Paredes) para os heróis não enxergarem através delas. Agora os heróis revelam o que conseguem ver ao se mover.", "Hidden from players": "Oculto dos jogadores", "Players don't see this token (you still do, faded)": "Os jogadores não veem este token (você vê, esmaecido)", "Plain light": "Luz comum", "Gold": "Dourada", "Green": "Verde", "Arcane": "Arcana", "Blood": "Sangue", "Light colour": "Cor da luz", "Darkness: off": "Escuridão: não", "Darkness: on": "Escuridão: sim", "Dark": "Escuro", "Dim": "Penumbra", "Light ✦": "Luz ✦", "Walls ▬": "Paredes ▬", "Clear walls": "Limpar paredes",
+  "Tip: draw walls (the Walls tab) so heroes can’t see through them. Heroes now uncover what they can see as they move.": "Dica: desenhe paredes (aba Paredes) para os heróis não enxergarem através delas. Agora os heróis revelam o que conseguem ver ao se mover.", "Hidden from players": "Oculto dos jogadores", "Players don't see this token (you still do, faded)": "Os jogadores não veem este token (você vê, esmaecido)", "Plain light": "Luz comum", "Gold": "Dourada", "Green": "Verde", "Arcane": "Arcana", "Blood": "Sangue", "Light colour": "Cor da luz", "Darkness: off": "Escuridão: não", "Darkness: on": "Escuridão: sim", "Dark": "Escuro", "Dim": "Penumbra", "Light ✦": "Luz ✦", "Walls ▬": "Paredes ▬", "Clear walls": "Limpar paredes",
   "Candle": "Vela", "Torch": "Tocha", "Lantern": "Lanterna", "Daylight": "Luz do dia", "Bright": "Plena", "Remove light": "Remover luz", "Light": "Luz",
   "Candle (5/5 ft)": "Vela (1,5/1,5 m)", "Torch (20/20 ft)": "Tocha (6/6 m)", "Lantern (30/30 ft)": "Lanterna (9/9 m)", "Daylight (60/60 ft)": "Luz do dia (18/18 m)",
   "Light this token carries": "Luz que este token carrega", "How dark": "Quão escuro", "Lighting tool": "Ferramenta de luz",
@@ -8432,7 +8573,8 @@ async function connect() {
         fog: m.id === mapDirtyId && local ? local.fog : cleanFog(m.fog),
         tokens: m.id === mapDirtyId && local ? local.tokens : cleanToks(m.tokens),
         grid: m.id === mapDirtyId && local ? local.grid : cleanGrid(m.grid),
-        light: m.id === mapDirtyId && local ? local.light : cleanLight(m.light) }));
+        light: m.id === mapDirtyId && local ? local.light : cleanLight(m.light),
+        walls: m.id === mapDirtyId && local ? local.walls : cleanWalls(m.walls, m.light) }));
     if ($('#app').dataset.tab === 'maps') renderMaps();
   }, () => {});
   // Which map the players are looking at (the website keeps it in public/map; claude.ai in the player page).
