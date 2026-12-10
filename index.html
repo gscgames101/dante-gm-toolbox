@@ -797,7 +797,7 @@ button.cb-pic { cursor: zoom-in; }
 .fog-row { flex-basis: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .fog-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .fog-tools[hidden] { display: none; }
-#fogToggle[aria-pressed="true"], #mapSyncBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#fogLos[aria-pressed="true"], #mapSyncBtn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* Grid row: show/hide the grid layer, snapping, and lining it up with a grid drawn on the map */
 .grid-row { flex-basis: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .grid-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border: 1px dashed var(--line); border-radius: var(--radius); }
@@ -1103,7 +1103,7 @@ button.cb-pic { cursor: zoom-in; }
             <button type="button" data-mtool="erase" aria-pressed="false" title="Tap a mark to delete it">Erase</button>
             <button type="button" data-mtool="measure" aria-pressed="false" title="Measure: a ruler, or spell areas (line, cone, cube, sphere, emanation) that show which squares and tokens are caught (needs a grid)">Rulers</button>
             <button type="button" data-mpanel="grid" aria-pressed="false" title="Grid lines, snapping and square size">Grid</button>
-            <button type="button" data-mpanel="fog" aria-pressed="false" title="Fog of war, auto-reveal and line of sight">Fog</button>
+            <button type="button" data-mpanel="sight" aria-pressed="false" title="Line of sight: each player sees only what their hero sees">Sight</button>
             <button type="button" data-mpanel="light" aria-pressed="false" title="Darkness and lights">Light</button>
             <button type="button" data-mpanel="walls" aria-pressed="false" title="Walls and doors: they block light and sight">Walls</button>
           </div>
@@ -1126,21 +1126,10 @@ button.cb-pic { cursor: zoom-in; }
           </div>
           <button type="button" class="btn small ghost" data-act="map-undo" id="mapUndo" disabled>↶ Undo</button>
           <div class="fog-row" id="fogRow">
-            <button type="button" class="btn small" data-panel="fog" data-act="fog-toggle" id="fogToggle" aria-pressed="false" title="Hide the map from players and reveal it room by room">Fog: off</button>
-            <span class="fog-tools" data-panel="fog" id="fogTools" hidden>
-              <span class="seg" role="group" aria-label="Fog tool">
-                <button type="button" data-mtool="reveal-rect" aria-pressed="false" title="Drag a box to reveal a room">Reveal ▭</button>
-                <button type="button" data-mtool="reveal-brush" aria-pressed="false" title="Paint to reveal (size: S/M/L)">Reveal ✎</button>
-                <button type="button" data-mtool="reveal-poly" aria-pressed="false" title="Click the corners of a room to reveal it">Reveal ⬠</button>
-                <button type="button" data-mtool="hide-rect" aria-pressed="false" title="Drag a box to cover an area again">Hide ▭</button>
-                <button type="button" data-mtool="hide-brush" aria-pressed="false" title="Paint to cover again (size: S/M/L)">Hide ✎</button>
-                <button type="button" data-mtool="hide-poly" aria-pressed="false" title="Click the corners of an area to cover it again">Hide ⬠</button>
-              </span>
-              <button type="button" class="btn small ghost" data-act="fog-reveal-all">Reveal all</button>
-              <button type="button" class="btn small ghost" data-act="fog-hide-all">Hide all</button>
-              <button type="button" class="btn small" data-act="fog-auto" id="fogAuto" aria-pressed="false" title="Heroes' tokens uncover the squares they can see as they move. Walls block their sight">Auto-reveal: off</button>
+            <span class="fog-tools" data-panel="sight" id="sightTools">
               <button type="button" class="btn small" data-act="fog-los" id="fogLos" aria-pressed="false" title="Each player sees only what their own hero sees right now. Walls and closed doors block sight; explored places stay dimmed">Line of sight: off</button>
               <label class="grid-num" id="fogRangeWrap" hidden title="How far heroes see">Sight <input type="number" id="fogRange" min="5" max="1000" step="5" inputmode="numeric"> ft</label>
+              <button type="button" class="btn small ghost" data-act="fog-forget" id="fogForget" hidden title="Players forget the places their heroes explored; what heroes see right now stays">Forget explored</button>
             </span>
             <button type="button" class="btn small" data-panel="light" data-act="dark-toggle" id="darkToggle" aria-pressed="false" title="Darkness: players only see what light reaches. Place lights, give tokens torches, and draw walls that block light">Darkness: off</button>
             <span class="fog-tools" data-panel="light" id="darkTools" hidden>
@@ -1158,7 +1147,7 @@ button.cb-pic { cursor: zoom-in; }
                 <button type="button" data-mtool="door" aria-pressed="false" title="Tap both ends of a door. Tap a door to open or close it (with Move too)">Door ▯</button>
               </span>
               <button type="button" class="btn small ghost" data-act="walls-clear" title="Remove every wall and door on this map">Clear walls</button>
-              <span class="map-hint">Walls and closed doors block light (Light tab) and sight (Fog tab: auto-reveal, line of sight).</span>
+              <span class="map-hint">Walls and closed doors block light (Light tab) and sight (Sight tab).</span>
             </span>
             <div class="area-bar" id="lightBar" hidden>
               <span class="seg" role="group" aria-label="Light">
@@ -2057,7 +2046,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-192433';
+const APP_BUILD = '20261210-192832';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -5235,29 +5224,12 @@ document.addEventListener('click', async ev => {
     case 'tok-delete': deleteTok(); break;
     case 'tok-paste': pasteTokPic(); break;
     case 'tok-pic-remove': if (state.tokEd) { state.tokEd.image = ''; state.tokEd.thumb = ''; renderTokDlg(); } break;
-    case 'fog-toggle': {
-      // On: everything hidden at first (or as it was when fog was last on). Off: players see the whole map.
-      const m = curMap(); if (!m) break;
-      const turningOn = !(m.fog && m.fog.on);
-      changeFog(f => ({ on: turningOn, ops: f.ops }));
-      if (turningOn) { state.mapTool = 'reveal-rect'; renderMapWork(); toast('Fog is on: players see nothing. Drag boxes to reveal rooms.'); }
-      break;
-    }
-    case 'fog-reveal-all': changeFog(f => ({ on: true, ops: [{ r: 1, k: 'rect', x: 0, y: 0, w: (curMap() || {}).w || 1000, h: (curMap() || {}).h || 1000 }] })); break;
-    case 'fog-hide-all': changeFog(() => ({ on: true, ops: [], seen: [] })); break;
-    case 'fog-auto': {
-      const m = curMap(); if (!m) break;
-      if (!m.grid) { toast('Auto-reveal works square by square: line up a grid first (Grid: on, then Adjust grid).'); break; }
-      const on = !(m.fog && m.fog.auto);
-      changeFog(f => ({ auto: on, los: on ? !!f.los : false, range: f.range || 60 }));
-      if (on) { revealNow(m); toast((wallsOf(m).w.length ? '' : 'Tip: draw walls (the Walls tab) so heroes can’t see through them. ') + 'Heroes now uncover what they can see as they move.'); }
-      break;
-    }
+    case 'fog-forget': { const m = curMap(); if (m && m.fog) { changeFog(() => ({ seen: [] })); revealNow(m); toast(LANG === 'pt' ? 'Os jogadores esqueceram o que foi explorado. Desfazer traz de volta.' : 'Players forgot what was explored. Undo brings it back.'); } break; }
     case 'fog-los': {
       const m = curMap(); if (!m) break;
       if (!m.grid) { toast('Line of sight works square by square: line up a grid first (Grid tab, then Adjust grid).'); break; }
       const on = !(m.fog && m.fog.los);
-      changeFog(f => ({ los: on, auto: on || !!f.auto, range: f.range || 60 }));
+      changeFog(f => on ? { on: true, ops: [], auto: true, los: true, range: f.range || 60 } : { on: false, auto: false, los: false });
       if (on) { revealNow(m); toast(LANG === 'pt' ? 'Linha de visão ligada: cada jogador vê só o que o seu herói vê agora; o que já foi explorado fica escurecido.' : 'Line of sight is on: each player sees only what their hero sees right now; explored places stay dimmed.'); }
       break;
     }
@@ -5438,7 +5410,7 @@ function setMapListOff(off) {
   ls.set('pb-maplist-off', off ? '1' : '');
 }
 setMapListOff(ls.get('pb-maplist-off', '') === '1');
-state.mapPanel = ls.get('pb-map-panel', '');
+state.mapPanel = ls.get('pb-map-panel', ''); if (!['grid', 'sight', 'light', 'walls'].includes(state.mapPanel)) state.mapPanel = '';
 $('#trayToggle').addEventListener('click', e => {
   const more = $('#trayMore'); more.hidden = !more.hidden;
   e.currentTarget.setAttribute('aria-expanded', String(!more.hidden));
@@ -5642,8 +5614,10 @@ const sortedFolders = () => [...state.mapFolders].sort((a, b) => a.name.localeCo
 const cleanMarks = a => (Array.isArray(a) ? a : []).filter(k => k && k.id && ['pin', 'pen', 'paint', 'text'].includes(k.k));
 /* Fog of war. A map's fog starts as fully hidden; each step either reveals (r: 1) or hides again (r: 0) a box
    ({k: 'rect', x, y, w, h}) or a brush stroke ({k: 'line', s: width, p: [x, y, x, y, …]}), applied in order. */
-const cleanFog = f => f && typeof f === 'object'
-  ? { on: !!f.on, ops: (Array.isArray(f.ops) ? f.ops : []).filter(o => o && (o.k === 'rect' ? [o.x, o.y, o.w, o.h].every(Number.isFinite)
+// The old fog of war (reveal/hide by hand) is gone: a map keeps only line of sight (fog.los), which uses the same data
+// (everything unexplored hidden, plus the squares heroes have seen). Maps with fog of war but no line of sight: no fog.
+const cleanFog = f => f && typeof f === 'object' && f.on && f.auto && f.los
+  ? { on: true, ops: (Array.isArray(f.ops) ? f.ops : []).filter(o => o && (o.k === 'rect' ? [o.x, o.y, o.w, o.h].every(Number.isFinite)
       : (o.k === 'line' && Array.isArray(o.p) && o.p.length >= 2) || (o.k === 'poly' && Array.isArray(o.p) && o.p.length >= 6))),
       ...cleanSeen(f) }
   : null;
@@ -6548,7 +6522,7 @@ function drawDmMarks(extra, fogPreview) {
 
 /* --- the DM's workspace --- */
 // The tools that belong to each tab of the map tool bar.
-const PANEL_TOOLS = { grid: /^grid-fit$/, fog: /^(reveal|hide)-/, light: /^light$/, walls: /^(wall|door)$/ };
+const PANEL_TOOLS = { grid: /^grid-fit$/, sight: /$^/, light: /^light$/, walls: /^(wall|door)$/ };
 const NOTE_TOOLS = { pin: 'Pin', pen: 'Pen', paint: 'Paint', text: 'Text' };
 function renderMapWork() {
   const m = curMap();
@@ -6564,18 +6538,12 @@ function renderMapWork() {
   document.querySelectorAll('[data-mvis]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mvis === state.mapVis)));
   $('#mapColors').innerHTML = MAP_COLORS.map(c => `<button type="button" role="radio" data-mcolor="${c}" aria-checked="${state.mapColor === c}" aria-label="${c}" style="--sw:${c}"></button>`).join('');
   $('#mapUndo').disabled = !state.mapUndo.length;
-  const fogOn = !!(m.fog && m.fog.on);
-  if (!fogOn && /^(reveal|hide)-/.test(state.mapTool)) state.mapTool = 'move';  // fog tools only while fog is on
+  const losOn = !!(m.fog && m.fog.on && m.fog.los);
+  if (/^(reveal|hide)-/.test(state.mapTool)) state.mapTool = 'move';
   $('#mapSyncBtn').setAttribute('aria-pressed', String(!!state.mapSync)); $('#mapSyncBtn').textContent = state.mapSync ? 'Sync view: on' : 'Sync view: off';
-  $('#fogToggle').setAttribute('aria-pressed', String(fogOn));
-  $('#fogToggle').textContent = fogOn ? 'Fog: on' : 'Fog: off';
-  $('#fogTools').hidden = !fogOn;
-  const autoOn = fogOn && !!m.fog.auto;
-  $('#fogAuto').setAttribute('aria-pressed', String(autoOn)); $('#fogAuto').textContent = autoOn ? 'Auto-reveal: on' : 'Auto-reveal: off';
-  $('#fogRangeWrap').hidden = !autoOn;
-  const losOn = autoOn && !!m.fog.los;
   $('#fogLos').setAttribute('aria-pressed', String(losOn)); $('#fogLos').textContent = losOn ? 'Line of sight: on' : 'Line of sight: off';
-  if (autoOn && document.activeElement !== $('#fogRange')) $('#fogRange').value = m.fog.range || 60;
+  $('#fogRangeWrap').hidden = $('#fogForget').hidden = !losOn;
+  if (losOn && document.activeElement !== $('#fogRange')) $('#fogRange').value = m.fog.range || 60;
   const darkOn = !!(m.light && m.light.on);
   if (!darkOn && state.mapTool === 'light') state.mapTool = 'move';  // lighting tools only while darkness is on
   // Grid | Fog | Light | Walls: only the chosen tab's controls show (tap it again to fold them away)
@@ -8274,12 +8242,13 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Take this token off the map (it stays in your Tokens)": "Tirar este token do mapa (ele continua nos seus Tokens)", "Map layers": "Camadas do mapa", "Grid": "Grade", "Fog": "Névoa", "Walls": "Paredes", "Grid lines, snapping and square size": "Linhas da grade, encaixe e tamanho do quadrado",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Forget explored": "Esquecer explorado", "Line of sight: each player sees only what their hero sees": "Linha de visão: cada jogador vê só o que o seu herói vê",
+  "Players forget the places their heroes explored; what heroes see right now stays": "Os jogadores esquecem os lugares que os heróis exploraram; o que os heróis veem agora continua", "Take this token off the map (it stays in your Tokens)": "Tirar este token do mapa (ele continua nos seus Tokens)", "Map layers": "Camadas do mapa", "Grid": "Grade", "Fog": "Névoa", "Walls": "Paredes", "Grid lines, snapping and square size": "Linhas da grade, encaixe e tamanho do quadrado",
   "Fog of war, auto-reveal and line of sight": "Névoa de guerra, revelação automática e linha de visão", "Darkness and lights": "Escuridão e luzes",
   "Walls and doors: they block light and sight": "Paredes e portas: bloqueiam luz e visão", "Walls tool": "Ferramenta de paredes", "Wall ▬": "Parede ▬", "Door ▯": "Porta ▯",
   "Tap both ends of a door. Tap a door to open or close it (with Move too)": "Toque nas duas pontas de uma porta. Toque numa porta para abrir ou fechar (com Mover também)",
   "Remove every wall and door on this map": "Remover todas as paredes e portas deste mapa",
-  "Walls and closed doors block light (Light tab) and sight (Fog tab: auto-reveal, line of sight).": "Paredes e portas fechadas bloqueiam a luz (aba Luz) e a visão (aba Névoa: revelação automática, linha de visão).",
+  "Walls and closed doors block light (Light tab) and sight (Sight tab).": "Paredes e portas fechadas bloqueiam a luz (aba Luz) e a visão (aba Visão).",
   "Now tap the other end of the door. Tap a door to open or close it.": "Agora toque na outra ponta da porta. Toque numa porta para abrir ou fechar.", "Line of sight: on": "Linha de visão: ligada", "Line of sight: off": "Linha de visão: desligada",
   "Each player sees only what their own hero sees right now. Walls and closed doors block sight; explored places stay dimmed": "Cada jogador vê só o que o seu herói vê agora. Paredes e portas fechadas bloqueiam a visão; o que já foi explorado fica escurecido",
   "Line of sight works square by square: line up a grid first (Grid tab, then Adjust grid).": "A linha de visão funciona quadrado a quadrado: alinhe uma grade primeiro (aba Grade, depois Ajustar grade).", "Hide the map list": "Esconder a lista de mapas", "Show the map list": "Mostrar a lista de mapas", "GM": "Mestre", "Who sees new notes, and whether players see your measurements": "Quem vê as novas notas, e se os jogadores veem suas medições", "Note tool": "Ferramenta de notas", "Pins, drawing, paint and text, with colour and size": "Marcadores, desenho, pintura e texto, com cor e tamanho", "Auto-reveal: off": "Revelar sozinho: não", "Auto-reveal: on": "Revelar sozinho: sim", "Sight": "Visão", "How far heroes see": "Até onde os heróis enxergam",
