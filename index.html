@@ -581,6 +581,9 @@ button.pv-thumb:hover { border-color: var(--accent); }
 .pv-toks .tok { pointer-events: none; }
 .tok img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .tok > span { color: #eee; font-family: var(--display); line-height: 1; pointer-events: none; }
+.tok-face { position: absolute; inset: 0; pointer-events: none; }
+.tok-rot { position: absolute; left: 50%; top: 0; width: var(--d); height: var(--d); margin: calc(var(--d) * -1.15) 0 0 calc(var(--d) / -2); border-radius: 50%; background: #fff; border: 2px solid #000; box-sizing: border-box; pointer-events: none; }
+.tok-rot.can { pointer-events: auto; cursor: grab; }
 .tok.sel { outline: 3px dashed #fff; outline-offset: 3px; }
 .tok.turn { box-shadow: 0 0 0 4px #fff, 0 0 18px 8px var(--rim, #fff); }
 .tok.hid { opacity: .55; border-style: dashed; }
@@ -843,7 +846,7 @@ button.cb-pic { cursor: zoom-in; }
 .notes-menu { position: fixed; z-index: 70; display: grid; gap: 10px; justify-items: start; padding: 12px; max-width: min(92vw, 380px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px #000a; }
 .notes-menu[hidden] { display: none; }
 .notes-menu .seg button { min-height: 32px; }
-.notes-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.notes-row { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .map-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 4px 10px; }
 /* The map's top area: title and tools on the left; sending, who-sees, Fit, Sync view and + Token stacked on the right. */
 .map-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--line); }
@@ -1099,33 +1102,33 @@ button.cb-pic { cursor: zoom-in; }
         </div>
         <div class="map-tools gutter" id="mapTools" role="toolbar" aria-label="Map tools">
           <div class="seg" role="group" aria-label="Tool">
-            <button type="button" data-act="notes-menu" id="notesBtn" aria-pressed="false" aria-expanded="false" aria-haspopup="true" title="Pins, drawing, paint and text, with colour and size">Notes ▾</button>
-            <button type="button" data-mtool="erase" aria-pressed="false" title="Tap a mark to delete it">Erase</button>
+            <button type="button" data-mpanel="notes" id="notesBtn" aria-pressed="false" title="Pins, drawing, paint and text, with colour and size">Notes</button>
             <button type="button" data-mtool="measure" aria-pressed="false" title="Measure: a ruler, or spell areas (line, cone, cube, sphere, emanation) that show which squares and tokens are caught (needs a grid)">Rulers</button>
             <button type="button" data-mpanel="grid" aria-pressed="false" title="Grid lines, snapping and square size">Grid</button>
             <button type="button" data-mpanel="sight" aria-pressed="false" title="Line of sight: each player sees only what their hero sees">Sight</button>
             <button type="button" data-mpanel="light" aria-pressed="false" title="Darkness and lights">Light</button>
             <button type="button" data-mpanel="walls" aria-pressed="false" title="Walls and doors: they block light and sight">Walls</button>
+            <button type="button" data-mtool="erase" aria-pressed="false" title="Tap a mark to delete it">Erase</button>
           </div>
-          <div class="notes-menu" id="notesMenu" role="menu" hidden>
+          <button type="button" class="btn small ghost" data-act="map-undo" id="mapUndo" disabled>↶ Undo</button>
+          <div class="fog-row" id="fogRow">
+            <span class="fog-tools" data-panel="notes" id="notesTools">
             <div class="seg" role="group" aria-label="Note tool">
               <button type="button" data-mtool="pin" aria-pressed="false" title="Tap the map to drop a pin with a note">Pin</button>
               <button type="button" data-mtool="pen" aria-pressed="false" title="Draw lines">Pen</button>
               <button type="button" data-mtool="paint" aria-pressed="false" title="See-through brush to colour areas">Paint</button>
               <button type="button" data-mtool="text" aria-pressed="false" title="Tap the map to write text">Text</button>
             </div>
-            <div class="notes-row">
+            <span class="notes-row">
               <div class="map-colors" id="mapColors" role="radiogroup" aria-label="Colour"></div>
               <label class="color-pick" title="Pick any colour"><input type="color" id="mapColorPick" value="#e2463a" aria-label="Pick any colour"></label>
-            </div>
+            </span>
             <div class="seg" role="group" aria-label="Size">
               <button type="button" data-msize="s" aria-pressed="false">S</button>
               <button type="button" data-msize="m" aria-pressed="true">M</button>
               <button type="button" data-msize="l" aria-pressed="false">L</button>
             </div>
-          </div>
-          <button type="button" class="btn small ghost" data-act="map-undo" id="mapUndo" disabled>↶ Undo</button>
-          <div class="fog-row" id="fogRow">
+            </span>
             <span class="fog-tools" data-panel="sight" id="sightTools">
               <button type="button" class="btn small" data-act="fog-los" id="fogLos" aria-pressed="false" title="Each player sees only what their own hero sees right now. Walls and closed doors block sight">Line of sight: off</button>
               <label class="grid-num" id="fogRangeWrap" hidden title="How far heroes see">Sight <input type="number" id="fogRange" min="5" max="1000" step="5" inputmode="numeric"> ft</label>
@@ -2045,7 +2048,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-194609';
+const APP_BUILD = '20261210-200025';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -5240,11 +5243,6 @@ document.addEventListener('click', async ev => {
     }
     case 'walls-clear': { const m = curMap(); if (m && (wallsOf(m).w.length || wallsOf(m).d.length)) { changeWalls(() => ({ w: [], d: [] })); toast('Walls cleared. Undo brings them back.'); } break; }
     case 'light-remove': { const id = state.selLight; state.selLight = null; changeLight(L => ({ ...L, lights: L.lights.filter(x => x.id !== id) })); break; }
-    case 'notes-menu': {
-      const mnu = $('#notesMenu'); mnu.hidden = !mnu.hidden; t.setAttribute('aria-expanded', String(!mnu.hidden));
-      if (!mnu.hidden) placeNotesMenu();
-      break;
-    }
     case 'maplist-toggle': setMapListOff(!$('#mapsView').classList.contains('list-off')); break;
     case 'map-fit': if (dmViewer) dmViewer.fit(); break;
     case 'grid-toggle': case 'grid-snap': case 'grid-adjust': case 'grid-remove': case 'grid-snap-all': gridAction(t.dataset.act); break;
@@ -5408,7 +5406,7 @@ function setMapListOff(off) {
   ls.set('pb-maplist-off', off ? '1' : '');
 }
 setMapListOff(ls.get('pb-maplist-off', '') === '1');
-state.mapPanel = ls.get('pb-map-panel', ''); if (!['grid', 'sight', 'light', 'walls'].includes(state.mapPanel)) state.mapPanel = '';
+state.mapPanel = ls.get('pb-map-panel', ''); if (!['notes', 'grid', 'sight', 'light', 'walls'].includes(state.mapPanel)) state.mapPanel = '';
 $('#trayToggle').addEventListener('click', e => {
   const more = $('#trayMore'); more.hidden = !more.hidden;
   e.currentTarget.setAttribute('aria-expanded', String(!more.hidden));
@@ -6127,7 +6125,14 @@ function losData(m) {
 // With line of sight on: is this creature out of every hero's sight right now? (Players don't get it at all.)
 function losHides(m, t) {
   const S = losData(m); if (!S || t.pc) return false;
-  return !resolveTokens(m).some(h => h.pc && !h.hidden && Math.hypot(t.x - h.x, t.y - h.y) <= S.r && !wallBetween(S.walls, h, t));
+  return !resolveTokens(m).some(h => h.pc && !h.hidden && Math.hypot(t.x - h.x, t.y - h.y) <= S.r && inCone(h, t, S.sq) && !wallBetween(S.walls, h, t));
+}
+// Heroes see in a 135° cone in front of them (the way their token faces); their own square always counts.
+const SIGHT_HALF = 67.5;
+function inCone(v, pt, sq) {
+  const dx = pt.x - v.x, dy = pt.y - v.y; if (Math.hypot(dx, dy) <= (sq || 50) * 0.75) return true;
+  const ang = Math.atan2(dx, -dy) * 180 / Math.PI;  // 0 = up, clockwise, like the facing
+  return Math.abs(((ang - (v.a || 0)) % 360 + 540) % 360 - 180) <= SIGHT_HALF;
 }
 
 /* --- folder shelf + list --- */
@@ -6420,7 +6425,7 @@ function drawDmMarks(extra) {
 
 /* --- the DM's workspace --- */
 // The tools that belong to each tab of the map tool bar.
-const PANEL_TOOLS = { grid: /^grid-fit$/, sight: /$^/, light: /^light$/, walls: /^(wall|door)$/ };
+const PANEL_TOOLS = { notes: /^(pin|pen|paint|text)$/, grid: /^grid-fit$/, sight: /$^/, light: /^light$/, walls: /^(wall|door)$/ };
 const NOTE_TOOLS = { pin: 'Pin', pen: 'Pen', paint: 'Paint', text: 'Text' };
 function renderMapWork() {
   const m = curMap();
@@ -6457,9 +6462,6 @@ function renderMapWork() {
   renderGridTools(m);
   renderAreaBar();
   document.querySelectorAll('[data-mtool]').forEach(b => b.setAttribute('aria-pressed', String((!state.mapPanel || !!b.closest('[data-panel]')) && (b.dataset.mtool === state.mapTool || (b.dataset.mtool === 'measure' && isMeasureTool(state.mapTool))))));
-  const noteTool = NOTE_TOOLS[state.mapTool];
-  $('#notesBtn').setAttribute('aria-pressed', String(!!noteTool));
-  $('#notesBtn').textContent = (LANG === 'pt' ? 'Notas' : 'Notes') + (noteTool ? ' · ' + trStr(noteTool) : '') + ' ▾';
   $('#mapStage').classList.toggle('drawing', state.mapTool !== 'move');
   if (!dmViewer) {
     dmViewer = makeViewer($('#mapStage'), $('#mapCanvas')); dmViewer.tool = dmTool(); dmViewer.onTap = pt => { if (state.selTok) { state.selTok = null; drawDmTokens(); } const m = curMap(), dr = m && state.canWrite && doorAt(m, pt, dmViewer.s); if (dr) { toggleDoor(dr.id); return; } editMarkAt(pt); };
@@ -6526,7 +6528,7 @@ function undoMarks() {
 }
 const newMarkId = () => Math.random().toString(36).slice(2, 10);
 function dmTool() {
-  let stroke = null, start = null, hoverPt = null, tokDrag = null, tokTap = null, fitBox = null, wall = null, lightDrag = null;
+  let stroke = null, start = null, hoverPt = null, tokDrag = null, tokTap = null, rotDrag = null, fitBox = null, wall = null, lightDrag = null;
   // Walls: the corner placed last and a line to the pointer.
   const drawWall = () => {
     const s = dmViewer.s; if (!wall) return;
@@ -6545,6 +6547,13 @@ function dmTool() {
       const m = curMap(); if (!m || !state.canWrite) return false;
       // A token under the pointer: select it and drag it, whatever tool is on. Rulers and areas measure from tokens,
       // so with those a press still measures, and a tap without dragging selects the token (on release).
+      const rotEl = e.button === 0 && e.target && e.target.closest ? e.target.closest('.tok-rot') : null;
+      if (rotEl) {  // the facing dot: turn the token
+        const t = (m.tokens || []).find(x => x.id === rotEl.closest('.tok').dataset.tok); if (!t) return false;
+        rotDrag = { t, before: mapSnap(m), moved: false };
+        if (state.selTok !== t.id) { state.selTok = t.id; drawDmTokens(); }
+        return true;
+      }
       const tokEl = e.button === 0 && e.target && e.target.closest ? e.target.closest('.tok[data-tok]') : null;
       tokTap = tokEl && isMeasureTool(state.mapTool) ? { id: tokEl.dataset.tok, cx: e.clientX, cy: e.clientY } : null;
       if (tokEl && !tokTap) {
@@ -6586,6 +6595,14 @@ function dmTool() {
       return true;
     },
     move(e) {
+      if (rotDrag) {
+        const m = curMap(), a = faceTo(rotDrag.t, dmViewer.toImage(e)); if (!m || a === (rotDrag.t.a || 0)) return;
+        if (a) rotDrag.t.a = a; else delete rotDrag.t.a;
+        rotDrag.moved = true;
+        const el = $('#mapToks').querySelector(`[data-tok="${CSS.escape(rotDrag.t.id)}"] .tok-face`); if (el) el.style.transform = `rotate(${a}deg)`;
+        if (losData(m)) drawDmMarks();
+        return;
+      }
       if (state.areaDrag) {
         const m = curMap(); if (!m || !m.grid) return;
         const a = areaFrom(m, state.areaDrag.p0, dmViewer.toImage(e), state.areaDrag.tok); if (!a) return;
@@ -6644,6 +6661,11 @@ function dmTool() {
         }
         drawDmMarks(); renderLightBar();
         return;
+      }
+      if (rotDrag) {
+        const d = rotDrag; rotDrag = null;
+        if (d.moved) { state.mapUndo.push(d.before); if (state.mapUndo.length > 60) state.mapUndo.shift(); $('#mapUndo').disabled = false; saveMarksSoon(m); }
+        drawDmTokens(); return;
       }
       if (tokDrag) {
         const d = tokDrag; tokDrag = null;
@@ -6714,7 +6736,7 @@ function dmTool() {
           s: Math.max(4, Math.round(24 * mapBase(m) * sizeK() / Math.max(1, dmViewer.s / dmViewer.fitS))), t: '', n: '' }, true);
       }
     },
-    cancel() { stroke = null; fitBox = null; if (lightDrag) { lightDrag = null; drawDmMarks(); } if (state.ruler) state.ruler.on = false; state.areaDrag = null; if (tokDrag) { tokDrag = null; drawDmTokens(); } drawDmMarks(); }
+    cancel() { stroke = null; fitBox = null; rotDrag = null; if (lightDrag) { lightDrag = null; drawDmMarks(); } if (state.ruler) state.ruler.on = false; state.areaDrag = null; if (tokDrag) { tokDrag = null; drawDmTokens(); } drawDmMarks(); }
   };
 }
 /* Tapping a pin or a text with the Move tool opens it for editing. */
@@ -6839,19 +6861,25 @@ function sightViewers(m) {
 }
 function inSight(m, pt) {
   const S = m.sight; if (!S) return true;
-  return sightViewers(m).some(v => Math.hypot(pt.x - v.x, pt.y - v.y) <= S.r && !wallBetween(S.walls || [], v, pt));
+  return sightViewers(m).some(v => Math.hypot(pt.x - v.x, pt.y - v.y) <= S.r && inCone(v, pt, S.sq) && !wallBetween(S.walls || [], v, pt));
 }
 let sightCache = { key: '', html: '' };
 function sightSvg(m, id, dm) {
   const S = m.sight; if (!S) return '';
   const vs = sightViewers(m), W = m.w || 1000, H = m.h || 1000;
-  const key = JSON.stringify([id, dm, W, H, S, vs.map(v => [v.x, v.y])]);
+  const key = JSON.stringify([id, dm, W, H, S, vs.map(v => [v.x, v.y, v.a || 0])]);
   if (sightCache.key === key) return sightCache.html;
   const poly = rs => rs.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join(' ');
   let seen = '';
+  const half = SIGHT_HALF * Math.PI / 180, rel = a => ((a % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
   for (const v of vs) {
-    const rays = litRays(S.walls || [], v.x, v.y, S.r);
-    seen += `<polygon points="${poly(rays.map(q => ({ x: v.x + Math.cos(q.a) * Math.min(q.r, S.r), y: v.y + Math.sin(q.a) * Math.min(q.r, S.r) })))}" fill="#000"/>`;
+    // the cone: rays within 67.5° either side of the facing, from the hero's centre, cut off by walls
+    const th = (v.a || 0) * Math.PI / 180 - Math.PI / 2, walls = S.walls || [];
+    const rays = litRays(walls, v.x, v.y, S.r).filter(q => Math.abs(rel(q.a - th)) <= half)
+      .concat([th - half, th + half].map(a => ({ a, r: rayHit(walls, v.x, v.y, a, S.r) })))
+      .sort((p, q) => rel(p.a - th) - rel(q.a - th));
+    const pts = [{ x: v.x, y: v.y }, ...rays.map(q => ({ x: v.x + Math.cos(q.a) * Math.min(q.r, S.r), y: v.y + Math.sin(q.a) * Math.min(q.r, S.r) }))];
+    seen += `<polygon points="${poly(pts)}" fill="#000"/><circle cx="${v.x}" cy="${v.y}" r="${((S.sq || 50) * 0.75).toFixed(1)}" fill="#000"/>`;
   }
   const soft = Math.max(1.5, (S.sq || 50) * 0.15).toFixed(1);
   const html = `<defs><filter id="sightsoft-${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feGaussianBlur stdDeviation="${soft}"/></filter>`
@@ -6931,7 +6959,7 @@ const pvCanMove = t => !!(SITE && SITE.seatMove && state.role === 'player' && !s
 let pvMoveWait = null;  // a move sent but not yet seen on the map: put the token back if the DM's app doesn't take it
 function pvDrawToks() {
   const m = state.pvMapData; if (!m) return;
-  $('#pvToks').innerHTML = tokensHtml((m.tokens || []).filter(t => t.pc || inSight(m, t)), { turn: state.pvTurnId });  // creatures out of sight: not shown
+  $('#pvToks').innerHTML = tokensHtml((m.tokens || []).filter(t => t.pc || inSight(m, t)), { turn: state.pvTurnId, rot: pvCanMove });  // creatures out of sight: not shown
   (m.tokens || []).forEach(t => { if (pvCanMove(t)) { const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(t.id)}"]`); if (el) el.classList.add('mine'); } });
 }
 function pvMoveTool() {
@@ -6955,6 +6983,11 @@ function pvMoveTool() {
         }
         d = { measure: true }; pvDrawMeasure(); renderPvTools(); return true;
       }
+      const rotEl = e.target && e.target.closest ? e.target.closest('.tok-rot.can') : null;
+      if (rotEl) {  // their own token's facing dot, on their turn: turn it
+        const rt = (m.tokens || []).find(x => x.id === rotEl.closest('.tok').dataset.tok);
+        if (pvCanMove(rt)) { d = { rot: true, t: rt, a0: rt.a || 0 }; return true; }
+      }
       const t = (m.tokens || []).slice().reverse().find(t => Math.hypot(pt.x - t.x, pt.y - t.y) <= t.s / 2);
       if (!pvCanMove(t)) return false;
       d = { t: { ...t }, dx: pt.x - t.x, dy: pt.y - t.y, moved: false, cx: e.clientX, cy: e.clientY };
@@ -6968,6 +7001,13 @@ function pvMoveTool() {
         else if (state.pvAreaDrag) { const a = areaFrom(m, state.pvAreaDrag.p0, pt, state.pvAreaDrag.tok); if (a) { state.pvArea = a; pvDrawMeasure(); renderPvTools(); } }
         return;
       }
+      if (d.rot) {  // turning: the view cone follows straight away on this screen
+        const a = faceTo(d.t, pvViewer.toImage(e)); if (a === (d.t.a || 0)) return;
+        d.t.a = a; d.moved = true;
+        const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(d.t.id)}"] .tok-face`); if (el) el.style.transform = `rotate(${a}deg)`;
+        $('#pvSvg').innerHTML = pvSvgHtml(state.pvMapData);
+        return;
+      }
       if (!d.moved && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 4) return;
       d.moved = true; pvViewer.hideTip();
       const m = state.pvMapData, pt = pvViewer.toImage(e), W = m.w || 1000, H = m.h || 1000;
@@ -6979,13 +7019,14 @@ function pvMoveTool() {
     up(e) {
       const x = d; d = null; if (!x) return;
       if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; pvDrawMeasure(); return; }  // stays until the next one
+      if (x.rot && !x.moved) return;
       if (!x.moved) { if (pvViewer.onTap) pvViewer.onTap(pvViewer.toImage(e)); return; }
       const code = SITE.linkCode();
-      SITE.seatMove(code, state.me.heroId, { tok: x.t.id, x: x.t.x, y: x.t.y, turn: state.pvTurnId, at: Date.now() })
+      SITE.seatMove(code, state.me.heroId, { tok: x.t.id, x: x.t.x, y: x.t.y, a: x.t.a || 0, turn: state.pvTurnId, at: Date.now() })
         .catch(() => { toast(LANG === 'pt' ? 'Não foi possível mover o token. Tente de novo.' : 'Couldn’t move the token. Try again.'); pvDrawToks(); });
       clearTimeout(pvMoveWait); pvMoveWait = setTimeout(pvDrawToks, 5000);
     },
-    cancel() { if (d) { const x = d; d = null; if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; } else pvDrawToks(); } }
+    cancel() { if (d) { const x = d; d = null; if (x.rot) { x.t.a = x.a0; pvDrawToks(); $('#pvSvg').innerHTML = pvSvgHtml(state.pvMapData); } else if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; } else pvDrawToks(); } }
   };
 }
 /* Website: the GM's app re-sends the map at least once a minute while it's live. A map that hasn't been re-sent for
@@ -7077,7 +7118,10 @@ const cleanTokLib = d => ({ id: d.id, name: str(d.name).slice(0, 40) || 'Token',
   thumb: isAssetId(d.image) && isAssetId(d.thumb) ? d.thumb : '', rim: RIM_COLORS.includes(d.rim) ? d.rim : RIM_COLORS[0],
   link: typeof d.link === 'string' ? d.link.slice(0, 64) : '', createdAt: num(d.createdAt, Date.now()) });
 const cleanToks = a => (Array.isArray(a) ? a : []).filter(t => t && typeof t.id === 'string' && typeof t.tid === 'string' && [t.x, t.y, t.s].every(Number.isFinite))
-  .map(t => { const lt = cleanLt(t.lt); return { id: t.id, tid: t.tid, x: Math.round(t.x), y: Math.round(t.y), s: Math.max(4, Math.round(t.s)), ...(lt ? { lt } : {}), ...(t.h ? { h: true } : {}) }; });
+  .map(t => { const lt = cleanLt(t.lt); return { id: t.id, tid: t.tid, x: Math.round(t.x), y: Math.round(t.y), s: Math.max(4, Math.round(t.s)), ...(lt ? { lt } : {}), ...(t.h ? { h: true } : {}), ...(normAng(t.a) ? { a: normAng(t.a) } : {}) }; });
+const faceTo = (t, pt) => normAng(Math.round(Math.atan2(pt.x - t.x, -(pt.y - t.y)) * 180 / Math.PI / 15) * 15);
+// A token's facing in degrees: 0 = up (the dot at the top), turning clockwise.
+function normAng(a) { return Number.isFinite(+a) ? Math.round(((+a % 360) + 360) % 360) : 0; }
 const tokLib = id => state.tokens.find(t => t.id === id);
 // Placed tokens with their library details (DM side). hidden = linked to a hidden monster.
 // Which fighter a library token stands for: its link, else the hero whose token it is (if that hero is in the fight).
@@ -7091,7 +7135,7 @@ function resolveTokens(m) {
   return (m.tokens || []).map(t => {
     const L = tokLib(t.tid); if (!L) return null;
     const c = tokFighter(L);
-    return { id: t.id, x: t.x, y: t.y, s: t.s, name: L.name, img: L.thumb || L.image, rim: L.rim, link: c ? c.id : '', hidden: !!(c && c.hidden) || !!t.h,  // hidden in the initiative, or hidden on this map
+    return { id: t.id, x: t.x, y: t.y, s: t.s, a: t.a || 0, name: L.name, img: L.thumb || L.image, rim: L.rim, link: c ? c.id : '', hidden: !!(c && c.hidden) || !!t.h,  // hidden in the initiative, or hidden on this map
       pc: !!(c && c.kind === 'pc') || (state.heroes || []).some(h => h.tokenId === L.id),
       hero: (c && c.kind === 'pc' && c.heroId) || ((state.heroes || []).find(h => h.tokenId === L.id) || {}).id || '' };
   }).filter(Boolean);
@@ -7100,7 +7144,9 @@ function tokensHtml(list, opt = {}) {
   return list.map(t => {
     const cls = ['tok', opt.sel === t.id && 'sel', t.hidden && 'hid', opt.turn && t.link === opt.turn && 'turn', opt.fog && opt.fog(t) && 'fogged'].filter(Boolean).join(' ');
     return `<div class="${cls}" data-tok="${esc(t.id)}" title="${esc(t.name)}" style="left:${t.x - t.s / 2}px;top:${t.y - t.s / 2}px;width:${t.s}px;height:${t.s}px;border-width:${Math.max(2, Math.round(t.s * 0.07))}px;--rim:${t.rim}">`
-      + (isAssetId(t.img) ? `<img src="${imgSrc(t.img)}" alt="" draggable="false">` : `<span style="font-size:${Math.round(t.s * 0.45)}px">${esc((t.name || '?')[0].toUpperCase())}</span>`) + '</div>';
+      + (isAssetId(t.img) ? `<img src="${imgSrc(t.img)}" alt="" draggable="false">` : `<span style="font-size:${Math.round(t.s * 0.45)}px">${esc((t.name || '?')[0].toUpperCase())}</span>`)
+      // the facing dot: drag it round the token to turn it (opt.rot says who may)
+      + `<i class="tok-face" style="transform:rotate(${t.a || 0}deg);--d:${Math.max(8, Math.round(t.s * 0.2))}px"><b class="tok-rot${!opt.rot || opt.rot(t) ? ' can' : ''}" title="Drag to turn"></b></i></div>`;
   }).join('');
 }
 function drawDmTokens() {
@@ -7255,15 +7301,6 @@ $('#pvAreaWidth').addEventListener('input', e => {
   const v = Math.round(+e.target.value / 5) * 5; if (!(v >= 5 && v <= 100)) return;
   state.areaWidth = v; if (state.pvArea) state.pvArea = { ...state.pvArea, width: v }; pvDrawMeasure();
 });
-// The GM's Notes menu: under its button, kept on screen; a tap outside, Esc, or another tool closes it.
-function placeNotesMenu() {
-  const b = $('#notesBtn').getBoundingClientRect(), mnu = $('#notesMenu'), w = mnu.offsetWidth;
-  mnu.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left)) + 'px'; mnu.style.top = (b.bottom + 6) + 'px';
-}
-const closeNotesMenu = () => { if ($('#notesMenu').hidden) return; $('#notesMenu').hidden = true; $('#notesBtn').setAttribute('aria-expanded', 'false'); };
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#notesBtn, #notesMenu')) closeNotesMenu(); }, true);
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeNotesMenu(); });
-addEventListener('resize', () => { if (!$('#notesMenu').hidden) placeNotesMenu(); });
 // A tap outside the menu closes it.
 document.addEventListener('pointerdown', e => {
   const mnu = $('#pvToolsMenu'); if (mnu.hidden || e.target.closest('#pvToolsWrap, #pvToolsMenu')) return;
@@ -7466,6 +7503,7 @@ function applySeatMoves(code, list) {
     const before = mapSnap(m);
     const h = Math.min(t.s / 2, W / 2, H / 2);  // the whole token stays on the map
     t.x = Math.round(Math.min(W - h, Math.max(h, x))); t.y = Math.round(Math.min(H - h, Math.max(h, y))); snapTok(m, t);
+    if ('a' in mv) { const a = normAng(mv.a); if (a) t.a = a; else delete t.a; }  // the player turned their token
     if (state.mapId === m.id) { state.mapUndo.push(before); if (state.mapUndo.length > 60) state.mapUndo.shift(); $('#mapUndo').disabled = false; drawDmTokens(); if (m.light && m.light.on) drawDmMarks(); }
     losData(m) && state.mapId === m.id && drawDmMarks();  // the GM's view of what heroes see
     saveMarksSoon(m);
@@ -8053,7 +8091,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Forget explored": "Esquecer explorado", "Line of sight: each player sees only what their hero sees": "Linha de visão: cada jogador vê só o que o seu herói vê",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Drag to turn": "Arraste para girar", "Forget explored": "Esquecer explorado", "Line of sight: each player sees only what their hero sees": "Linha de visão: cada jogador vê só o que o seu herói vê",
   "Players forget the places their heroes explored; what heroes see right now stays": "Os jogadores esquecem os lugares que os heróis exploraram; o que os heróis veem agora continua", "Take this token off the map (it stays in your Tokens)": "Tirar este token do mapa (ele continua nos seus Tokens)", "Map layers": "Camadas do mapa", "Grid": "Grade", "Fog": "Névoa", "Walls": "Paredes", "Grid lines, snapping and square size": "Linhas da grade, encaixe e tamanho do quadrado",
   "Fog of war, auto-reveal and line of sight": "Névoa de guerra, revelação automática e linha de visão", "Darkness and lights": "Escuridão e luzes",
   "Walls and doors: they block light and sight": "Paredes e portas: bloqueiam luz e visão", "Walls tool": "Ferramenta de paredes", "Wall ▬": "Parede ▬", "Door ▯": "Porta ▯",
