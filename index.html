@@ -358,6 +358,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 /* Website front door */
 .login-view { position: fixed; inset: 0; z-index: 60; overflow: auto; background: var(--bg); display: grid; place-items: center; padding: 24px 16px; }
 .login-view[hidden] { display: none; }
+.login-view .fs-exit { position: fixed; top: 12px; right: 12px; z-index: 1; }
 .login-card { width: min(420px, 100%); display: grid; gap: 14px; padding: 28px 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); text-align: center; }
 .login-title { font-family: var(--display); font-weight: 400; font-size: 2rem; line-height: 1.1; color: var(--accent); margin: 0; }
 .login-sub { margin: 0; color: var(--muted); }
@@ -1139,6 +1140,7 @@ button.cb-pic { cursor: zoom-in; }
   <div class="boot" id="boot"><p>Opening…</p></div>
   <!-- Website: a player opening their group's link joins with a name and a character -->
   <section class="login-view join-view" id="joinView" hidden>
+    <button type="button" class="btn small ghost fs-exit" data-act="fullscreen" hidden>Exit full screen</button>
     <div class="login-card join-card">
       <h1 class="login-title no-tr" id="joinGroup"></h1>
       <p class="login-sub">Join the table</p>
@@ -1152,6 +1154,7 @@ button.cb-pic { cursor: zoom-in; }
   </section>
   <!-- Website front door (no player code in the address): GM sign-in, and the admin's way to the admin page -->
   <section class="login-view" id="loginView" hidden>
+    <button type="button" class="btn small ghost fs-exit" data-act="fullscreen" hidden>Exit full screen</button>
     <div class="login-card">
       <h1 class="login-title no-tr">Dante’s GM Toolbox</h1>
       <p class="login-sub">Bestiary, initiative, maps and tokens for your table.</p>
@@ -1861,7 +1864,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-121021';
+const APP_BUILD = '20261210-121732';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -7040,6 +7043,8 @@ function syncFullscreen() {
   const on = !!fsEl(), label = on ? 'Exit full screen' : 'Full screen';
   b.classList.toggle('on', on);
   b.setAttribute('aria-label', label); b.title = label;
+  // screens that cover the top bar (join, sign-in) get their own button, shown only in full screen
+  document.querySelectorAll('.fs-exit').forEach(x => { x.hidden = !on; });
 }
 function setupFullscreen() {
   const b = $('#fsBtn'); if (!b) return;
