@@ -1860,7 +1860,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261209-235451';
+const APP_BUILD = '20261210-000447';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -5431,29 +5431,39 @@ function areaCaught(m, cells, a) {
   });
 }
 const AREA_NAMES = { en: { line: 'line', cone: 'cone', cube: 'cube', sphere: 'radius', emanation: 'emanation' }, pt: { line: 'linha', cone: 'cone', cube: 'cubo', sphere: 'raio', emanation: 'emanação' } };
-function areaSvg(m) {
-  const a = state.area, g = m.grid; if (!a || !g) return '';
-  const geo = areaGeom(m, a); if (!geo) return '';
-  const cells = areaCells(m, geo), caught = areaCaught(m, cells, a), k = 1 / (dmViewer ? dmViewer.s : 1), col = '#f08c2e';
-  const ft = LANG === 'pt' ? 'pés' : 'ft', nm = (AREA_NAMES[LANG] || AREA_NAMES.en)[a.shape];
-  const hits = $('#areaHits');
-  if (hits) {
-    const sq = cells.size, pt = LANG === 'pt';
-    hits.innerHTML = `${sq} ${pt ? (sq === 1 ? 'quadrado' : 'quadrados') : (sq === 1 ? 'square' : 'squares')} · `
+/* A measurement as plain data (map pixels), so the players' screen can draw it too: {k:'area', ...} or {k:'ruler', ...}. */
+const r1 = v => Math.round(v * 10) / 10;
+function areaData(m, hitsEl) {
+  const a = state.area, g = m.grid; if (!a || !g) return null;
+  const geo = areaGeom(m, a); if (!geo) return null;
+  const cells = areaCells(m, geo);
+  if (hitsEl) {
+    const caught = areaCaught(m, cells, a), sq = cells.size, pt = LANG === 'pt';
+    hitsEl.innerHTML = `${sq} ${pt ? (sq === 1 ? 'quadrado' : 'quadrados') : (sq === 1 ? 'square' : 'squares')} · `
       + (caught.length ? `${pt ? 'Atingidos' : 'Caught'}: <b>${caught.map(t => esc(t.name)).join(', ')}</b>` : (pt ? 'Nenhum token atingido' : 'No tokens caught'));
   }
+  const P = q => ({ x: r1(q.x), y: r1(q.y) });
+  const gd = geo.k === 'circle' ? { k: 'circle', c: P(geo.c), r: r1(geo.r) } : geo.k === 'eman' ? { k: 'eman', f: { x0: r1(geo.f.x0), y0: r1(geo.f.y0), x1: r1(geo.f.x1), y1: r1(geo.f.y1) }, r: r1(geo.r) }
+    : { k: 'poly', p: geo.p.map(P), end: P(geo.end) };
+  return { k: 'area', geo: gd, cells: [...cells.values()].map(q => [q.c, q.r]), g: { s: g.s, x: g.x, y: g.y }, o: P(a.o), shape: a.shape, size: a.size, width: a.width };
+}
+function areaDraw(d, k) {
+  if (!d || !d.geo || !d.g) return '';
+  const g = d.g, geo = d.geo, col = '#f08c2e';
+  const ft = LANG === 'pt' ? 'pés' : 'ft', nm = (AREA_NAMES[LANG] || AREA_NAMES.en)[d.shape] || '';
   let out = `<g fill="${col}" fill-opacity="0.3" stroke="${col}" stroke-opacity="0.6" stroke-width="${k}">`
-    + [...cells.values()].map(q => `<rect x="${g.x + q.c * g.s}" y="${g.y + q.r * g.s}" width="${g.s}" height="${g.s}"/>`).join('') + '</g>';
+    + (d.cells || []).map(([c, r]) => `<rect x="${g.x + c * g.s}" y="${g.y + r * g.s}" width="${g.s}" height="${g.s}"/>`).join('') + '</g>';
   const sw = 2.5 * k, dash = `stroke-dasharray="${8 * k} ${5 * k}"`;
   if (geo.k === 'circle') out += `<circle cx="${geo.c.x}" cy="${geo.c.y}" r="${geo.r}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`;
   else if (geo.k === 'eman') { const f = geo.f, r = geo.r; out += `<rect x="${f.x0 - r}" y="${f.y0 - r}" width="${f.x1 - f.x0 + 2 * r}" height="${f.y1 - f.y0 + 2 * r}" rx="${r}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`; }
   else out += `<polygon points="${geo.p.map(q => q.x + ',' + q.y).join(' ')}" fill="none" stroke="#fff" stroke-width="${sw}" ${dash}/>`;
-  if (geo.k !== 'eman') out += `<circle cx="${a.o.x}" cy="${a.o.y}" r="${5 * k}" fill="${col}" stroke="#000" stroke-width="${1.5 * k}"/>`;
+  if (geo.k !== 'eman') out += `<circle cx="${d.o.x}" cy="${d.o.y}" r="${5 * k}" fill="${col}" stroke="#000" stroke-width="${1.5 * k}"/>`;
   const lp = geo.k === 'circle' ? { x: geo.c.x + 8 * k, y: geo.c.y - 8 * k } : geo.k === 'eman' ? { x: geo.f.x1 + 6 * k, y: geo.f.y0 - geo.r - 6 * k } : { x: geo.end.x + 10 * k, y: geo.end.y - 10 * k };
-  const fs = 18 * k, txt = a.shape === 'line' ? `${a.size} × ${a.width} ${ft} ${nm}` : `${a.size} ${ft} ${nm}`;
-  out += `<text x="${lp.x}" y="${lp.y}" font-size="${fs}" fill="#fff" stroke="#000" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="700" font-family="Alegreya Sans, sans-serif">${txt}</text>`;
+  const fs = 18 * k, txt = d.shape === 'line' ? `${+d.size} × ${+d.width} ${ft} ${nm}` : `${+d.size} ${ft} ${nm}`;
+  out += `<text x="${lp.x}" y="${lp.y}" font-size="${fs}" fill="#fff" stroke="#000" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="700" font-family="Alegreya Sans, sans-serif">${esc(txt)}</text>`;
   return out;
 }
+const areaSvg = m => areaDraw(areaData(m, $('#areaHits')), 1 / (dmViewer ? dmViewer.s : 1));
 // Start / reshape an area from a pointer: origin at a grid corner (emanation: the token pressed), size from the drag.
 function areaFrom(m, p0, p1, tokId) {
   const g = m.grid, P = g.s / g.ft, shape = state.areaShape;
@@ -5493,17 +5503,28 @@ function renderAreaBar() {
   if (document.activeElement !== $('#areaWidth')) $('#areaWidth').value = state.areaWidth;
   if (!state.area) $('#areaHits').textContent = state.areaShape === 'emanation' ? 'Press on a token and drag outward.' : 'Press where the effect starts and drag to aim and size it.';
 }
-function rulerSvg(m) {
-  const g = m.grid, r = state.ruler; if (!g || !r || !r.b) return '';
-  const k = 1 / (dmViewer ? dmViewer.s : 1), ft = rulerFeet(g, r.a, r.b);
-  const sq = p => `<rect x="${p.x - g.s / 2}" y="${p.y - g.s / 2}" width="${g.s}" height="${g.s}" fill="#f2c53d40" stroke="#f2c53d" stroke-width="${2 * k}"/>`;
+function rulerData(m) {
+  const g = m.grid, r = state.ruler; if (!g || !r || !r.b) return null;
+  return { k: 'ruler', a: { x: r1(r.a.x), y: r1(r.a.y) }, b: { x: r1(r.b.x), y: r1(r.b.y) }, s: g.s, ft: rulerFeet(g, r.a, r.b) };
+}
+function rulerDraw(r, k) {
+  if (!r || !r.a || !r.b) return '';
+  const S = r.s, sq = p => `<rect x="${p.x - S / 2}" y="${p.y - S / 2}" width="${S}" height="${S}" fill="#f2c53d40" stroke="#f2c53d" stroke-width="${2 * k}"/>`;
   const fs = 18 * k, lx = r.b.x + 14 * k, ly = r.b.y - 14 * k;
   return sq(r.a) + (r.a.x !== r.b.x || r.a.y !== r.b.y ? sq(r.b) : '')
     + `<line x1="${r.a.x}" y1="${r.a.y}" x2="${r.b.x}" y2="${r.b.y}" stroke="#000" stroke-width="${5 * k}" stroke-linecap="round"/>`
     + `<line x1="${r.a.x}" y1="${r.a.y}" x2="${r.b.x}" y2="${r.b.y}" stroke="#f2c53d" stroke-width="${3 * k}" stroke-linecap="round" stroke-dasharray="${8 * k} ${5 * k}"/>`
     + `<circle cx="${r.a.x}" cy="${r.a.y}" r="${4 * k}" fill="#f2c53d" stroke="#000" stroke-width="${1.5 * k}"/><circle cx="${r.b.x}" cy="${r.b.y}" r="${4 * k}" fill="#f2c53d" stroke="#000" stroke-width="${1.5 * k}"/>`
-    + `<text x="${lx}" y="${ly}" font-size="${fs}" fill="#fff" stroke="#000" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="700" font-family="Alegreya Sans, sans-serif">${ft} ${LANG === 'pt' ? 'pés' : 'ft'}</text>`;
+    + `<text x="${lx}" y="${ly}" font-size="${fs}" fill="#fff" stroke="#000" stroke-width="${fs * 0.22}" paint-order="stroke" font-weight="700" font-family="Alegreya Sans, sans-serif">${+r.ft} ${LANG === 'pt' ? 'pés' : 'ft'}</text>`;
 }
+const rulerSvg = m => rulerDraw(rulerData(m), 1 / (dmViewer ? dmViewer.s : 1));
+// What the players see being measured: only with "Players see" on, on the map they're looking at.
+function measureData(m) {
+  if (state.mapVis !== 'all' || !m || state.mapId !== m.id) return null;
+  return state.mapTool === 'ruler' ? rulerData(m) : state.mapTool === 'area' ? areaData(m, null) : null;
+}
+const measureDraw = (d, k) => !d ? '' : d.k === 'ruler' ? rulerDraw(d, k) : d.k === 'area' ? areaDraw(d, k) : '';
+let measureKey = '';
 function gridSvg(m, id, force) {
   const g = m.grid; if (!g || !(g.on || force)) return '';
   const W = m.w || 1000, H = m.h || 1000, sw = Math.max(1, g.s / 40).toFixed(2);
@@ -5834,6 +5855,10 @@ function drawDmMarks(extra, fogPreview) {
   const m = curMap(); if (!m) return;
   // The DM sees fog as a shade under their marks (so marks stay editable); fogPreview = fog with the step being drawn.
   $('#mapSvg').innerHTML = gridSvg(m, 'dm', state.gridAdjust) + fogSvg(fogPreview ? { ...m, fog: fogPreview } : m, true, 'dm') + marksSvg(m, m.marks, true) + (extra || '') + (state.mapTool === 'ruler' ? rulerSvg(m) : '') + (state.mapTool === 'area' ? areaSvg(m) : '');
+  if (state.shownMap && state.shownMap.id === m.id) {
+    const key = JSON.stringify(measureData(m));
+    if (key !== measureKey) { measureKey = key; viewPushSoon(); }
+  }
 }
 
 /* --- the DM's workspace --- */
@@ -6181,6 +6206,7 @@ function publicMap() {
   return { id: m.id, name: m.name, image: m.image, w: m.w, h: m.h, marks: m.marks.filter(k => k.vis !== 'dm'),
     fog: m.fog && m.fog.on ? m.fog : null,
     grid: m.grid && m.grid.on ? m.grid : null,
+    measure: measureData(m),
     lang: LANG,
     // tokens: not ones linked to a hidden monster, and not ones under fog
     tokens: resolveTokens(m).filter(t => !t.hidden && !isFogged(m, t)).map(({ hidden, ...t }) => t),
@@ -6265,7 +6291,7 @@ function renderPvTab() {
     };
   }
   loadMapInto(pvViewer, $('#pvMapImg'), $('#pvSvg'), m);
-  $('#pvSvg').innerHTML = gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false) + fogSvg(m, false, 'pv');  // fog on top: it hides marks too
+  $('#pvSvg').innerHTML = gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false) + fogSvg(m, false, 'pv') + measureDraw(m.measure, 1 / (pvViewer.fitS || pvViewer.s || 1));  // fog on top: it hides marks too
   $('#pvToks').innerHTML = tokensHtml(m.tokens || [], { turn: state.pvTurnId });
   // Following the DM's view ("Sync view") or, if not, keep fitting the map until the player zooms in.
   pvViewer.follow = m.view && m.view.vw ? m.view : null;
