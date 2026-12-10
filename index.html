@@ -788,6 +788,7 @@ button.cb-pic { cursor: zoom-in; }
 .pv-shapes { flex-wrap: wrap; }
 .pv-area-size { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--muted); }
 .pv-area-size input { width: 5.5em; }
+.update-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 90; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 6px 18px #0008; cursor: pointer; }
 .pv-tools-menu > .seg { justify-self: start; }
 .pv-tools-menu .seg button { min-height: 32px; }
 .pv-vis { display: flex; align-items: center; gap: 8px; }
@@ -897,6 +898,7 @@ button.cb-pic { cursor: zoom-in; }
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.56 1.03z"/></svg>
     </button>
   </header>
+  <button type="button" class="update-bar" id="updateBar" data-act="app-reload" hidden>New version available · Reload</button>
   <div class="pv-tools-menu" id="pvToolsMenu" hidden>
     <div class="pv-vis" title="Who sees my measurements">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -1912,7 +1914,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-140858';
+const APP_BUILD = '20261210-142124';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -1923,14 +1925,17 @@ function reloadIfOutdated(d) {
    so they update even if the DM's screen is still on an older version. A "no-cache" request is answered with a
    tiny "not modified" when nothing changed. */
 async function checkSiteBuild() {
-  if (!SITE || APP_BUILD === '__BUILD__' || state.role !== 'player' || document.visibilityState !== 'visible') return;
+  if (!SITE || APP_BUILD === '__BUILD__' || document.visibilityState !== 'visible') return;
   try {
     const html = await (await fetch(location.pathname, { cache: 'no-cache' })).text();
     const b = (html.match(/const APP_BUILD = '(\d{8}-\d{6})';/) || [])[1];
-    if (b) reloadIfOutdated({ build: b });
+    if (!b) return;
+    if (state.role === 'player') { reloadIfOutdated({ build: b }); return; }
+    // The GM's screen doesn't reload by itself (that could lose what they're doing): it offers a Reload button.
+    if (b > APP_BUILD) { const u = $('#updateBar'); u.dataset.build = b; u.hidden = false; }
   } catch {}
 }
-if (SITE) { setInterval(checkSiteBuild, 4 * 60 * 1000); document.addEventListener('visibilitychange', checkSiteBuild); }
+if (SITE) { setInterval(checkSiteBuild, 4 * 60 * 1000); document.addEventListener('visibilitychange', checkSiteBuild); setTimeout(checkSiteBuild, 15000); }
 const imgSrc = id => SITE ? SITE.imgSrc(id) : '/_blob/' + id;
 const thumbSrc = m => imgSrc(isAssetId(m.thumb) ? m.thumb : m.image);  // small copy for lists
 /* Remove an uploaded picture only when no saved monster still uses it (duplicates share pictures). */
@@ -5015,6 +5020,7 @@ document.addEventListener('click', async ev => {
     case 'pvg-table': setTableGroup(state.pvGroup).catch(err => toast(saveErrorText(err))); break;
     case 'hg-link': openTableSheet(state.heroGroup); break;
     case 'pv-change': changeCharacter(); break;
+    case 'app-reload': { const b = $('#updateBar').dataset.build || String(Date.now()); location.replace(location.pathname + '?v=' + encodeURIComponent(b) + location.hash); break; }
     case 'pv-share':
       if (SITE) { openTableSheet(); break; }
       $('#pvLink').value = PLAYER_URL; $('#pvReset').hidden = true;
@@ -6407,7 +6413,7 @@ function pvDrawMeasure() {
   chip.textContent = txt; chip.hidden = !txt;
   pvShareSoon();
 }
-let pvShareT = null, pvShareKey = 'null';
+let pvShareT = null, pvShareKey = 'null', pvShareErrAt = 0;
 function pvShareSoon() {
   if (!SITE || !SITE.seatMeasure || !state.me) return;
   const m = state.pvMapData, d = state.pvShare && m ? pvMeasureData(m) : null, key = JSON.stringify(d);
@@ -6417,7 +6423,12 @@ function pvShareSoon() {
     const m2 = state.pvMapData, d2 = state.pvShare && m2 ? pvMeasureData(m2) : null, k2 = JSON.stringify(d2);
     if (k2 === pvShareKey || !state.me) return;
     pvShareKey = k2;
-    SITE.seatMeasure(SITE.linkCode(), state.me.heroId, d2 ? { ...d2, at: Date.now() } : null).catch(() => { pvShareKey = 'null'; });
+    SITE.seatMeasure(SITE.linkCode(), state.me.heroId, d2 ? { ...d2, at: Date.now() } : null).catch(e => {
+      pvShareKey = 'null';
+      // say why, at most once a minute (the next change tries again)
+      if (Date.now() - pvShareErrAt > 60000) { pvShareErrAt = Date.now(); toast((LANG === 'pt' ? 'Não deu para compartilhar sua medição' : 'Couldn’t share your measurement') + ` (${(e && (e.code || e.message)) || 'error'})`); }
+      console.warn('seatMeasure failed', e);
+    });
   }, 300);
 }
 function renderPvTools() {
@@ -7041,7 +7052,7 @@ function renderJoin(err) {
   if (now && now !== before) seatHeartbeat();
   $('#pvMe').hidden = !state.me;
   if (state.me) { $('#pvMeName').textContent = state.me.name; $('#pvMeHero').textContent = state.me.hero || '—'; }
-  if (now !== before) renderPlayerView(state.pvLast || null);
+  if (now !== before) { renderPlayerView(state.pvLast || null); renderPvTools(); pvShareKey = 'null'; pvShareSoon(); }
   view.hidden = !!state.me;
   if (state.me) { joinAutoPicked = false; return; }
   const gone = !joinRoster || !!err;
@@ -7516,7 +7527,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Me": "Eu", "Who sees my measurements": "Quem vê minhas medições", "Measure": "Medir", "Measure: a ruler, or spell areas (line, cone, cube, sphere, emanation) that show which squares and tokens are caught (needs a grid)": "Medir: uma régua, ou áreas de magia (linha, cone, cubo, esfera, emanação) que mostram quais quadrados e tokens são atingidos (precisa de grade)", "Ruler: drag from one square to another to measure the distance": "Régua: arraste de um quadrado a outro para medir a distância", "Measuring needs a grid. Tap Grid or Adjust grid first.": "Medir precisa de uma grade. Toque em Grade ou Ajustar grade antes.", "Line": "Linha", "Cone": "Cone", "Cube": "Cubo",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "New version available · Reload": "Nova versão disponível · Recarregar", "Me": "Eu", "Who sees my measurements": "Quem vê minhas medições", "Measure": "Medir", "Measure: a ruler, or spell areas (line, cone, cube, sphere, emanation) that show which squares and tokens are caught (needs a grid)": "Medir: uma régua, ou áreas de magia (linha, cone, cubo, esfera, emanação) que mostram quais quadrados e tokens são atingidos (precisa de grade)", "Ruler: drag from one square to another to measure the distance": "Régua: arraste de um quadrado a outro para medir a distância", "Measuring needs a grid. Tap Grid or Adjust grid first.": "Medir precisa de uma grade. Toque em Grade ou Ajustar grade antes.", "Line": "Linha", "Cone": "Cone", "Cube": "Cubo",
   "Sphere / cylinder": "Esfera / cilindro", "Emanation": "Emanação", "Radius": "Raio", "Distance": "Distância", "Side": "Lado", "Length": "Comprimento", "Width": "Largura",
   "Area shape": "Forma da área", "Which squares an area hits": "Quais quadrados uma área atinge", "Hit: half a square": "Atinge: meio quadrado", "Hit: any part": "Atinge: qualquer parte",
   "A square is hit when the area covers at least half of it (DMG rule)": "Um quadrado é atingido quando a área cobre pelo menos metade dele (regra do Guia do Mestre)",
