@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261211-172701"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261211-172701"><\/script>')</script>
+<script src="site.js?b=20261211-192312"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261211-192312"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1000,6 +1000,15 @@ button.cb-pic { cursor: zoom-in; }
 .rolls-ed-row .re-wide { grid-column: 2 / -1; }
 .rolls-ed-row[data-k="abil"] .re-f { grid-column: 1 / -1; }
 .rolls-ed-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.saves-ed { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.saves-ed .re-f { display: grid; gap: 3px; font-size: .72rem; font-weight: 700; color: var(--muted); text-align: center; }
+.saves-ed input { width: 100%; min-width: 0; text-align: center; padding-left: 2px; padding-right: 2px; }
+.pv-dice-pane .saves-ed { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pv-sub { display: block; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.pv-saves { display: grid; gap: 6px; }
+.pv-saves-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pv-saves-grid .btn { justify-content: center; gap: 4px; padding-left: 4px; padding-right: 4px; }
+.pv-saves-grid .btn span { color: var(--muted); font-weight: 700; }
 .pv-pin { flex: none; width: 320px; display: flex; flex-direction: column; gap: 14px; padding: 12px 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow-y: auto; }
 .pv-pin[hidden] { display: none; }
 .pv-pin-head { display: flex; align-items: center; gap: 8px; margin: -4px -6px -4px 0; }
@@ -1318,7 +1327,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261211-172701';
+const APP_BUILD = '20261211-192312';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -1628,6 +1637,10 @@ function readRollsEd(box) {
   }
   return { list: cleanRolls(out) };
 }
+// Saving throws: one modifier per ability (d20 + it)
+const cleanHeroSaves = o => Object.fromEntries(ABIL.map(a => [a, clampInt(o && typeof o === 'object' ? o[a] : 0, -20, 30)]));
+const savesEdHtml = sv => `<div class="saves-ed">${ABIL.map(a => `<label class="re-f"><span>${a.toUpperCase()}</span><input class="re-save" data-save="${a}" type="number" min="-20" max="30" step="1" inputmode="numeric" value="${+(sv && sv[a]) || 0}"></label>`).join('')}</div>`;
+const readSavesEd = box => cleanHeroSaves(Object.fromEntries([...box.querySelectorAll('.re-save')].map(i => [i.dataset.save, i.value])));
 function rollsEdAction(act, t) {
   const box = t.closest('.rolls-ed'); if (!box) return;
   if (act === 'rolls-del') { t.closest('.rolls-ed-row').remove(); return; }
@@ -1654,6 +1667,11 @@ function pvMyRolls() {
   if (pend && pend.at <= at) state.pvRollsPend = null;
   return cleanRolls(h && h.rolls);
 }
+function pvMySaves() {
+  const h = pvHeroRoster(), at = h ? +h.rollsAt || 0 : 0, pend = state.pvRollsPend;
+  if (pend && pend.hero === (state.me && state.me.heroId) && pend.at > at && pend.saves) return pend.saves;
+  return cleanHeroSaves(h && h.saves);
+}
 const pvPoolText = () => {
   const terms = PV_DICE.filter(f => state.pvPool.d[f]).map(f => ({ n: state.pvPool.d[f], f, s: 1 }));
   if (state.pvPool.k) terms.push({ k: state.pvPool.k });
@@ -1668,8 +1686,8 @@ function renderPvDice(force) {
   el.hidden = !open;
   if (!open) { el.innerHTML = ''; pvDiceKey = ''; return; }
   if (state.pvRollsEdit && !force) return;  // don't wipe what they're typing
-  const mine = pvMyRolls(), share = pvCanShare(), hero = pvHeroRoster();
-  const key = JSON.stringify([state.pvDiceTab, state.pvPriv, state.pvMode, state.pvPool, state.pvMyLog.slice(0, 6), mine, share, !!state.me, state.pvRollsEdit, !!state.pvRollsPend, LANG]);
+  const mine = pvMyRolls(), saves = pvMySaves(), share = pvCanShare(), hero = pvHeroRoster();
+  const key = JSON.stringify([state.pvDiceTab, state.pvPriv, state.pvMode, state.pvPool, state.pvMyLog.slice(0, 6), mine, saves, share, !!state.me, state.pvRollsEdit, !!state.pvRollsPend, LANG]);
   if (key === pvDiceKey && !force) return;
   pvDiceKey = key;
   const scroll = el.querySelector('.pv-dice-scroll'), top = scroll ? scroll.scrollTop : 0;
@@ -1685,10 +1703,11 @@ function renderPvDice(force) {
   } else if (!state.me) {
     body = '<p class="hint pv-dice-note">Join the table with a hero to use their rolls.</p>';
   } else if (state.pvRollsEdit) {
-    body = `<div class="rolls-ed" id="pvRollsEd">${rollsEdHtml(mine)}</div><p class="err" id="pvRollsErr" hidden></p>
+    body = `<div class="rolls-ed" id="pvRollsEd"><span class="pv-sub">Saving throws</span>${savesEdHtml(saves)}<span class="pv-sub">Attacks and ability rolls</span>${rollsEdHtml(mine)}</div><p class="err" id="pvRollsErr" hidden></p>
       <div class="pv-pool-btns"><button type="button" class="btn small" data-act="pv-rolls-cancel">Cancel</button><button type="button" class="btn small primary" data-act="pv-rolls-save">Save</button></div>`;
   } else {
-    body = (mine.length ? `<ol class="pv-roll-list">${mine.map((r, i) => `<li class="pv-roll-card"><b class="no-tr">${esc(r.name)}</b><div class="pv-roll-btns">${r.k === 'atk'
+    body = `<div class="pv-saves"><span class="pv-sub">Saving throws</span><div class="pv-saves-grid">${ABIL.map(a => `<button type="button" class="btn small" data-act="pv-save" data-save="${a}"><span>${a.toUpperCase()}</span> <b>${sgn(saves[a])}</b></button>`).join('')}</div></div>`
+      + (mine.length ? `<ol class="pv-roll-list">${mine.map((r, i) => `<li class="pv-roll-card"><b class="no-tr">${esc(r.name)}</b><div class="pv-roll-btns">${r.k === 'atk'
         ? `<button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="hit"><span>To hit</span> <b>${sgn(r.hit)}</b></button><button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="dmg"><span>Damage</span> <b class="no-tr">${esc(r.dmg)}</b></button>`
         : `<button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="abil"><span>Roll</span> <b>${sgn(r.mod)}</b></button>`}</div></li>`).join('')}</ol>`
       : `<p class="hint pv-dice-note no-tr">${LANG === 'pt' ? `Nenhuma rolagem na ficha de ${hero ? `<b>${esc(hero.name)}</b>` : 'seu herói'} ainda. Toque em Editar para adicionar ataques e testes.` : `No rolls on ${hero ? `<b>${esc(hero.name)}</b>’s` : 'your hero’s'} card yet. Tap Edit to add attacks and ability rolls.`}</p>`)
@@ -1741,15 +1760,21 @@ function pvDiceAction(act, t) {
       }
       return;
     }
+    case 'pv-save': {
+      const a = ABIL.includes(t.dataset.save) ? t.dataset.save : null; if (!a) return;
+      const m = pvMySaves()[a], ab = pt ? { str: 'FOR', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' }[a] : a.toUpperCase();
+      pvRoll('1d20' + (m < 0 ? '' : '+') + m, pt ? `Resistência de ${ab}` : `${ab} save`, 'save:' + a);
+      return;
+    }
     case 'pv-rolls-edit': state.pvRollsEdit = true; renderPvDice(true); return;
     case 'pv-rolls-cancel': state.pvRollsEdit = false; renderPvDice(true); return;
     case 'pv-rolls-save': {
       const res = readRollsEd($('#pvRollsEd'));
       if (res.err) { const e = $('#pvRollsErr'); e.textContent = res.err; e.hidden = false; return; }
       if (!state.me || !SITE || !SITE.seatRolls) { state.pvRollsEdit = false; renderPvDice(true); return; }
-      const at = Date.now(), hero = state.me.heroId;
-      state.pvRollsPend = { list: res.list, at, hero }; state.pvRollsEdit = false;
-      SITE.seatRolls(SITE.linkCode(), hero, { list: res.list, at }).catch(err => { console.warn('seatRolls failed', err); state.pvRollsPend = null; renderPvDice(true); toast(pt ? 'Não foi possível salvar as rolagens. Verifique a conexão.' : 'Couldn’t save the rolls. Check your connection.'); });
+      const at = Date.now(), hero = state.me.heroId, saves = readSavesEd($('#pvRollsEd'));
+      state.pvRollsPend = { list: res.list, saves, at, hero }; state.pvRollsEdit = false;
+      SITE.seatRolls(SITE.linkCode(), hero, { list: res.list, saves, at }).catch(err => { console.warn('seatRolls failed', err); state.pvRollsPend = null; renderPvDice(true); toast(pt ? 'Não foi possível salvar as rolagens. Verifique a conexão.' : 'Couldn’t save the rolls. Check your connection.'); });
       renderPvDice(true); return;
     }
   }
@@ -2103,7 +2128,7 @@ document.addEventListener('click', async ev => {
       if (state.pvSideOpen && state.pvDiceOpen && matchMedia('(max-width: 640px)').matches) { state.pvDiceOpen = false; renderPvDice(); }
       break;
     case 'pv-dice': case 'pv-dtab': case 'pv-priv': case 'pv-mode': case 'pv-die': case 'pv-mod': case 'pv-pool-clear': case 'pv-pool-roll':
-    case 'pv-myroll': case 'pv-rolls-edit': case 'pv-rolls-cancel': case 'pv-rolls-save': pvDiceAction(t.dataset.act, t); break;
+    case 'pv-myroll': case 'pv-save': case 'pv-rolls-edit': case 'pv-rolls-cancel': case 'pv-rolls-save': pvDiceAction(t.dataset.act, t); break;
     case 'rolls-add': case 'rolls-del': rollsEdAction(t.dataset.act, t); break;
     case 'fullscreen': toggleFullscreen(); break;
     case 'dm-signin': loginStart('gm'); break;
@@ -3393,7 +3418,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Attack": "Ataque", "Ability roll": "Teste", "+ Attack": "+ Ataque", "+ Ability roll": "+ Teste", "Name, e.g. Longsword": "Nome, ex.: Espada longa", "Name, e.g. Stealth": "Nome, ex.: Furtividade", "To hit (d20 +)": "Acerto (d20 +)", "Modifier (d20 +)": "Modificador (d20 +)", "e.g. 1d8+3": "ex.: 1d8+3", "Attacks and ability rolls the player taps on their screen. Players can edit them too.": "Ataques e testes que o jogador toca na tela dele. Os jogadores também podem editá-los.", "My rolls": "Minhas rolagens", "Everyone sees": "Todos veem", "Only the GM sees": "Só o mestre vê", "Who sees your rolls": "Quem vê suas rolagens", "Rolls stay on this screen": "As rolagens ficam nesta tela", "Tap dice to add them": "Toque nos dados para somá-los", "Modifier": "Modificador", "Lower the modifier": "Diminuir o modificador", "Raise the modifier": "Aumentar o modificador", "Roll": "Rolar", "To hit": "Acerto", "Disadvantage": "Desvantagem", "Normal": "Normal", "Advantage": "Vantagem", "Join the table with a hero to use their rolls.": "Entre na mesa com um herói para usar as rolagens dele.", "Tap Edit to add attacks and ability rolls.": "Toque em Editar para adicionar ataques e testes.", "No rolls on your hero’s card yet. Tap Edit to add attacks and ability rolls.": "Nenhuma rolagem na ficha do seu herói ainda. Toque em Editar para adicionar ataques e testes.", "Saving through the GM’s app…": "Salvando pelo app do mestre…", "Your rolls show here.": "Suas rolagens aparecem aqui.", "Show the dice": "Mostrar os dados", "Hide the dice": "Esconder os dados", "Darkvision (ft)": "Visão no escuro (pés)", "Drag to turn": "Arraste para girar","Line of sight: each player sees only what their hero sees": "Linha de visão: cada jogador vê só o que o seu herói vê",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Attacks and ability rolls": "Ataques e testes", "Attack": "Ataque", "Ability roll": "Teste", "+ Attack": "+ Ataque", "+ Ability roll": "+ Teste", "Name, e.g. Longsword": "Nome, ex.: Espada longa", "Name, e.g. Stealth": "Nome, ex.: Furtividade", "To hit (d20 +)": "Acerto (d20 +)", "Modifier (d20 +)": "Modificador (d20 +)", "e.g. 1d8+3": "ex.: 1d8+3", "Attacks and ability rolls the player taps on their screen. Players can edit them too.": "Ataques e testes que o jogador toca na tela dele. Os jogadores também podem editá-los.", "My rolls": "Minhas rolagens", "Everyone sees": "Todos veem", "Only the GM sees": "Só o mestre vê", "Who sees your rolls": "Quem vê suas rolagens", "Rolls stay on this screen": "As rolagens ficam nesta tela", "Tap dice to add them": "Toque nos dados para somá-los", "Modifier": "Modificador", "Lower the modifier": "Diminuir o modificador", "Raise the modifier": "Aumentar o modificador", "Roll": "Rolar", "To hit": "Acerto", "Disadvantage": "Desvantagem", "Normal": "Normal", "Advantage": "Vantagem", "Join the table with a hero to use their rolls.": "Entre na mesa com um herói para usar as rolagens dele.", "Tap Edit to add attacks and ability rolls.": "Toque em Editar para adicionar ataques e testes.", "No rolls on your hero’s card yet. Tap Edit to add attacks and ability rolls.": "Nenhuma rolagem na ficha do seu herói ainda. Toque em Editar para adicionar ataques e testes.", "Saving through the GM’s app…": "Salvando pelo app do mestre…", "Your rolls show here.": "Suas rolagens aparecem aqui.", "Show the dice": "Mostrar os dados", "Hide the dice": "Esconder os dados", "Darkvision (ft)": "Visão no escuro (pés)", "Drag to turn": "Arraste para girar","Line of sight: each player sees only what their hero sees": "Linha de visão: cada jogador vê só o que o seu herói vê",
 "Take this token off the map (it stays in your Tokens)": "Tirar este token do mapa (ele continua nos seus Tokens)","Grid": "Grade", "Fog": "Névoa", "Walls": "Paredes", "Grid lines, snapping and square size": "Linhas da grade, encaixe e tamanho do quadrado",
 "Darkness and lights": "Escuridão e luzes",
   "Walls and doors: they block light and sight": "Paredes e portas: bloqueiam luz e visão", "Walls tool": "Ferramenta de paredes", "Wall ▬": "Parede ▬", "Door ▯": "Porta ▯",
