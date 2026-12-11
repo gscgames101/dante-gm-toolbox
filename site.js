@@ -233,6 +233,10 @@
     seatMove: (code, heroId, move) => fs.doc(`play/${code}/seats/${heroId}`).update({ move, seen: Date.now() }),
     // a player's ruler or area, when they choose "Everyone sees my measurements" (null clears it)
     seatMeasure: (code, heroId, measure) => fs.doc(`play/${code}/seats/${heroId}`).update({ measure, seen: Date.now() }),
+    // a player's latest dice rolls (the GM's app shows them and passes the public ones to everyone)
+    seatRoll: (code, heroId, rollq) => fs.doc(`play/${code}/seats/${heroId}`).update({ rollq, seen: Date.now() }),
+    // a player's changes to their hero's rolls (the GM's app saves them to the hero)
+    seatRolls: (code, heroId, rollsEd) => fs.doc(`play/${code}/seats/${heroId}`).update({ rollsEd, seen: Date.now() }),
     myUid: () => auth.currentUser && auth.currentUser.uid,
     // the shared SRD list
     watchSrd: cb => fs.collection('srd').onSnapshot(s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), () => cb([])),

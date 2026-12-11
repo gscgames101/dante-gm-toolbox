@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261211-164541"><\/script>')</script>
+<script src="site.js?b=20261211-172701"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261211-172701"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -938,6 +938,68 @@ button.cb-pic { cursor: zoom-in; }
 .pv-map-body .pv-side-tab[hidden] { display: none; }
 .pv-map-body.side-off .pv-side-tab { left: 0; border-radius: var(--radius) 0 0 var(--radius); box-shadow: none; }
 .pv-map-body.side-off .side-tab-chev { transform: scaleX(-1); }
+/* players' map: the dice in a column over the right edge, like the turn order on the left */
+.pv-dice-pane { position: absolute; right: 0; top: 0; bottom: 0; z-index: 5; width: min(290px, 80vw); display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; padding: 12px 12px 0; border: 1px solid var(--line); border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; background: var(--bg); box-shadow: -6px 0 18px #0008; }
+.pv-map-body .pv-dice-tab { display: flex; position: absolute; top: 0; bottom: 0; right: min(290px, 80vw); z-index: 5; border: 1px solid var(--line); border-radius: var(--radius) 0 0 var(--radius); background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: -6px 0 18px #0008; }
+.pv-map-body.dice-off .pv-dice-tab { right: 0; border-radius: 0 var(--radius) var(--radius) 0; box-shadow: none; }
+.pv-map-body.dice-off .pv-dice-tab .side-tab-chev { transform: none; }
+.pv-map-body:not(.dice-off) .pv-dice-tab .side-tab-chev { transform: scaleX(-1); }
+.pv-dice-head { display: flex; align-items: center; gap: 8px; }
+.pv-dice-head h3 { margin: 0; }
+.pv-dice-head .hint { margin-left: auto; font-size: .75rem; }
+.pv-vis { margin-left: auto; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .75rem; font-weight: 700; padding: 4px 10px; min-height: 28px; }
+.pv-vis.priv { border-color: var(--accent); color: var(--accent); }
+.pv-dice-tabs, .pv-dice-modes { display: flex; width: 100%; }
+.pv-dice-tabs button, .pv-dice-modes button { flex: 1; }
+.pv-dice-modes button { min-height: 30px; font-size: .72rem; letter-spacing: .02em; }
+.pv-dice-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.pv-dice-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pv-die { position: relative; min-height: 46px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font-weight: 800; font-size: 1rem; }
+.pv-die:hover { border-color: var(--muted); }
+.pv-die i { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-style: normal; font-size: .72rem; line-height: 20px; }
+.pv-pool { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.pv-pool-txt { font-size: 1.05rem; min-height: 1.4em; }
+.pv-pool-txt span { color: var(--muted); font-size: .85rem; }
+.pv-pool-mod { display: flex; align-items: center; gap: 6px; }
+.pv-pool-mod span { flex: 1; color: var(--muted); font-size: .85rem; }
+.pv-pool-mod b { min-width: 2.6em; text-align: center; }
+.pv-pool-btns { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pv-pool-btns .hint { flex: 1; font-size: .78rem; }
+.pv-dice-note { margin: 4px 2px; }
+.pv-roll-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pv-roll-card { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.pv-roll-card > b { overflow-wrap: anywhere; }
+.pv-roll-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.pv-roll-btns .btn { flex: 1 1 auto; justify-content: center; gap: 4px; }
+.pv-roll-btns .btn span { color: var(--muted); font-weight: 600; }
+.pv-dice-res { flex: none; border-top: 1px solid var(--line); margin: 0 -12px; padding: 10px 12px 12px; background: var(--surface); max-height: 40%; overflow-y: auto; }
+.pv-dice-res .hint { margin: 0; }
+.pv-res-last { display: flex; align-items: center; gap: 12px; border-radius: var(--radius); }
+.pv-res-last.fresh { animation: pop .35s ease-out; }
+.pv-res-last .tot { flex: none; min-width: 52px; text-align: center; font-size: 2rem; font-weight: 800; line-height: 1; }
+.pv-res-last .tot.crit { color: var(--turn); }
+.pv-res-last .tot.fumble { color: var(--accent); }
+.pv-res-last .what { min-width: 0; display: grid; gap: 2px; }
+.pv-res-last .what b { overflow-wrap: anywhere; }
+.pv-res-last .what span { font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+.pv-res-last .pv-res-priv { color: var(--accent) !important; font-weight: 700; }
+.pv-res-log { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; font-size: .82rem; color: var(--muted); }
+.pv-res-log li { display: flex; gap: 8px; }
+.pv-res-log li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the rolls editor (hero card and the players' dice column) */
+.rolls-ed { display: grid; gap: 8px; }
+.rolls-ed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rolls-ed-list:empty { display: none; }
+.rolls-ed-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px 8px; align-items: end; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.rolls-ed-kind { grid-column: 1 / 3; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); align-self: center; }
+.rolls-ed-row[data-k="atk"] .rolls-ed-kind { color: var(--accent); }
+.rolls-ed-del { grid-column: 3; grid-row: 1; }
+.rolls-ed-row .re-name { grid-column: 1 / -1; }
+.rolls-ed-row .re-f { display: grid; gap: 3px; font-size: .75rem; color: var(--muted); min-width: 0; }
+.rolls-ed-row .re-f input { width: 100%; min-width: 0; }
+.rolls-ed-row .re-wide { grid-column: 2 / -1; }
+.rolls-ed-row[data-k="abil"] .re-f { grid-column: 1 / -1; }
+.rolls-ed-add { display: flex; gap: 8px; flex-wrap: wrap; }
 .pv-pin { flex: none; width: 320px; display: flex; flex-direction: column; gap: 14px; padding: 12px 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow-y: auto; }
 .pv-pin[hidden] { display: none; }
 .pv-pin-head { display: flex; align-items: center; gap: 8px; margin: -4px -6px -4px 0; }
@@ -1052,6 +1114,10 @@ button.cb-pic { cursor: zoom-in; }
           <div class="pv-pin-field"><span class="pv-pin-label">Title</span><h3 id="pvPinTitle"></h3></div>
           <div class="pv-pin-field" id="pvPinNoteWrap"><span class="pv-pin-label">Notes</span><p id="pvPinText"></p></div>
         </aside>
+        <section class="pv-dice-pane" id="pvDice" aria-label="Dice" hidden></section>
+        <button type="button" class="side-tab pv-dice-tab" id="pvDiceTab" data-act="pv-dice" aria-expanded="false" aria-controls="pvDice" title="Show the dice">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20.5 7.3v9.4L12 21.5l-8.5-4.8V7.3z"/><path d="M12 7.5 16.5 15h-9z"/><path d="M12 2.5v5M3.5 7.3l4 7.7M20.5 7.3l-4 7.7M7.5 15 12 21.5 16.5 15"/></svg><span class="side-tab-chev" aria-hidden="true">‹</span>
+        </button>
       </div>
       <div class="empty" id="pvMapEmpty" hidden><h3>No map right now</h3><p>Your DM isn’t showing a map at the moment.</p></div>
     </section>
@@ -1252,7 +1318,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261211-164541';
+const APP_BUILD = '20261211-172701';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -1454,7 +1520,7 @@ function renderPlayerView(d) {
     if (key !== pvNowKey) requestAnimationFrame(() => { const col = document.querySelector('.pv-col-list'); if (col) col.scrollTop = 0; $('#playerView').scrollTop = 0; });
     pvNowKey = key;
   } else if (d) pvNowKey = '';
-  renderPvSide();
+  renderPvSide(); renderPvDice();
 }
 let pvNowKey = null;
 /* Players' map: the turn order in a panel over the map's left edge. It folds away to a small tab (remembered). */
@@ -1483,6 +1549,211 @@ function renderPvSide() {
         + `<span class="pv-init-txt"><b class="no-tr">${esc(c.name)}</b><span>${[isMine(c) ? (pt ? 'Você' : 'You') : c.pc ? 'PC' : '', c.down ? (pt ? 'Caído' : 'Down') : ''].filter(Boolean).join(' · ')}</span></span>`
         + (i === ti ? '<span class="pv-tag">Now</span>' : i === next ? '<span class="pv-tag soft">Up next</span>' : '') + '</li>';
     }).join('') + '</ol></div>';
+}
+
+/* ---------- Dice and hero rolls (shared: the GM's hero card and the players' dice column) ----------
+   A hero's rolls: [{id, k:'atk', name, hit, dmg} | {id, k:'abil', name, mod}]. hit/mod go on a d20; dmg is dice text like 1d8+3. */
+const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+v || 0)));
+// "2d6 + 1d8 - 1" → [{n:2,f:6,s:1},{n:1,f:8,s:1},{k:-1}], or null if it isn't dice text
+function diceTerms(t) {
+  const x = String(t == null ? '' : t).replace(/−/g, '-').replace(/\s+/g, '').toLowerCase();
+  if (!x || !/^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/.test(x)) return null;
+  const out = []; let dice = 0;
+  for (const m of x.matchAll(/([+-]?)(\d*)(d?)(\d+)/g)) {
+    const sg = m[1] === '-' ? -1 : 1;
+    if (m[3]) { const n = m[2] === '' ? 1 : +m[2], f = +m[4]; if (!n || f < 2 || f > 1000) return null; dice += n; out.push({ n, f, s: sg }); }
+    else out.push({ k: sg * +m[4] });
+  }
+  return dice && dice <= 100 ? out : null;
+}
+const diceText = terms => terms.map((t, i) => {
+  const neg = t.k != null ? t.k < 0 : t.s < 0, body = t.k != null ? String(Math.abs(t.k)) : `${t.n}d${t.f}`;
+  return i ? ` ${neg ? '−' : '+'} ${body}` : (neg ? '−' : '') + body;
+}).join('');
+const normDice = t => { const d = diceTerms(t); return d ? diceText(d).replace(/\s/g, '').replace(/−/g, '-') : ''; };
+const sgn = n => (n < 0 ? '−' : '+') + Math.abs(n);
+// Roll dice text. A lone d20 rolls twice with advantage/disadvantage; crit doubles the dice.
+function rollText(t, mode, crit) {
+  const terms = diceTerms(t); if (!terms) return null;
+  const dice = terms.filter(x => x.k == null), isD20 = dice.length === 1 && dice[0].n === 1 && dice[0].f === 20 && dice[0].s > 0;
+  const rnd = f => { const a = new Uint32Array(1); crypto.getRandomValues(a); return (a[0] % f) + 1; };
+  let rolls = [], total = 0, note = '', c = '';
+  for (const x of terms) {
+    if (x.k != null) { total += x.k; continue; }
+    if (isD20 && (mode === 'adv' || mode === 'dis')) {
+      const a = rnd(20), b = rnd(20), kept = mode === 'adv' ? Math.max(a, b) : Math.min(a, b);
+      rolls.push(a, b); total += kept; note = mode === 'adv' ? ' adv' : ' dis'; c = kept === 20 ? 'crit' : kept === 1 ? 'fumble' : '';
+      continue;
+    }
+    const n = crit ? x.n * 2 : x.n;
+    for (let i = 0; i < n; i++) { const r = rnd(x.f); rolls.push(r); total += x.s * r; }
+    if (isD20) c = rolls[0] === 20 ? 'crit' : rolls[0] === 1 ? 'fumble' : '';
+  }
+  const shown = crit ? terms.map(x => x.k == null ? { ...x, n: x.n * 2 } : x) : terms;
+  return { pretty: diceText(shown) + note + (crit ? ' crit' : ''), rolls, total, crit: c };
+}
+function cleanRolls(a) {
+  return (Array.isArray(a) ? a : []).slice(0, 30).map(r => {
+    if (!r || typeof r !== 'object') return null;
+    const name = str(r.name).slice(0, 40), id = typeof r.id === 'string' && r.id ? r.id.slice(0, 24) : uid();
+    if (!name) return null;
+    return r.k === 'abil' ? { id, k: 'abil', name, mod: clampInt(r.mod, -20, 30) } : { id, k: 'atk', name, hit: clampInt(r.hit, -20, 30), dmg: normDice(r.dmg) };
+  }).filter(Boolean);
+}
+// The editor: one row per roll (shown in the GM's hero card and on the player's screen)
+function rollRowHtml(r) {
+  const atk = r.k !== 'abil';
+  return `<li class="rolls-ed-row" data-k="${atk ? 'atk' : 'abil'}" data-id="${esc(r.id || uid())}">
+    <span class="rolls-ed-kind">${atk ? 'Attack' : 'Ability roll'}</span>
+    <button type="button" class="icon-btn rolls-ed-del" data-act="rolls-del" aria-label="Remove" title="Remove">✕</button>
+    <input class="re-name" maxlength="40" placeholder="${atk ? 'Name, e.g. Longsword' : 'Name, e.g. Stealth'}" aria-label="Name" value="${esc(r.name || '')}">
+    ${atk ? `<label class="re-f"><span>To hit (d20 +)</span><input class="re-hit" type="number" min="-20" max="30" step="1" inputmode="numeric" value="${+r.hit || 0}"></label>
+    <label class="re-f re-wide"><span>Damage</span><input class="re-dmg" maxlength="40" placeholder="e.g. 1d8+3" value="${esc(r.dmg || '')}"></label>`
+    : `<label class="re-f"><span>Modifier (d20 +)</span><input class="re-mod" type="number" min="-20" max="30" step="1" inputmode="numeric" value="${+r.mod || 0}"></label>`}
+  </li>`;
+}
+const rollsEdHtml = list => `<ol class="rolls-ed-list">${(list || []).map(rollRowHtml).join('')}</ol>
+  <div class="rolls-ed-add"><button type="button" class="btn small" data-act="rolls-add" data-k="atk">+ Attack</button><button type="button" class="btn small" data-act="rolls-add" data-k="abil">+ Ability roll</button></div>`;
+// read the editor back: {list} or {err}
+function readRollsEd(box) {
+  const out = [], pt = LANG === 'pt';
+  for (const li of box.querySelectorAll('.rolls-ed-row')) {
+    const q = c => li.querySelector(c), name = str(q('.re-name').value).slice(0, 40), atk = li.dataset.k === 'atk';
+    const dmgT = atk ? str(q('.re-dmg').value) : '';
+    if (!name && !dmgT) continue;  // a blank row is just dropped
+    if (!name) { q('.re-name').focus(); return { err: pt ? 'Dê um nome a cada rolagem.' : 'Give each roll a name.' }; }
+    if (atk && !normDice(dmgT)) { q('.re-dmg').focus(); return { err: pt ? `O dano de “${name}” precisa ser dados, ex.: 1d8+3.` : `The damage for “${name}” needs to be dice, e.g. 1d8+3.` }; }
+    out.push(atk ? { id: li.dataset.id, k: 'atk', name, hit: clampInt(q('.re-hit').value, -20, 30), dmg: normDice(dmgT) }
+      : { id: li.dataset.id, k: 'abil', name, mod: clampInt(q('.re-mod').value, -20, 30) });
+  }
+  return { list: cleanRolls(out) };
+}
+function rollsEdAction(act, t) {
+  const box = t.closest('.rolls-ed'); if (!box) return;
+  if (act === 'rolls-del') { t.closest('.rolls-ed-row').remove(); return; }
+  const k = t.dataset.k === 'abil' ? 'abil' : 'atk';
+  box.querySelector('.rolls-ed-list').insertAdjacentHTML('beforeend', rollRowHtml({ id: uid(), k, name: '', hit: 0, mod: 0, dmg: '' }));
+  const rows = box.querySelectorAll('.rolls-ed-row'); rows[rows.length - 1].querySelector('.re-name').focus();
+}
+
+/* Players' map: the dice in a column over the map's right edge, folding away like the turn order.
+   Two tabs: plain dice, and the rolls on their hero's card. A roll can go to everyone or only to the GM;
+   the player's seat carries it (play/<code>/seats/<heroId>.rollq) and the GM's app puts it in the fight's rolls. */
+state.pvDiceOpen = ls.get('pb-pv-dice', '') === 'open';
+if (state.pvDiceOpen && state.pvSideOpen && matchMedia('(max-width: 640px)').matches) state.pvSideOpen = false;  // phones: one column at a time
+state.pvDiceTab = ls.get('pb-pv-dtab', '') === 'mine' ? 'mine' : 'dice';
+state.pvPriv = ls.get('pb-pv-priv', '') === '1';
+state.pvMode = 'normal'; state.pvPool = { d: {}, k: 0 }; state.pvMyLog = []; state.pvRollq = [];
+state.pvRollsEdit = false; state.pvRollsPend = null;
+const PV_DICE = [4, 6, 8, 10, 12, 20, 100];
+const pvCanShare = () => !!(SITE && SITE.seatRoll && state.me && state.role === 'player' && !state.previewPlayer);
+function pvHeroRoster() { return state.me && typeof joinRoster === 'object' && joinRoster && Array.isArray(joinRoster.heroes) ? joinRoster.heroes.find(h => h.id === state.me.heroId) || null : null; }
+function pvMyRolls() {
+  const h = pvHeroRoster(), at = h ? +h.rollsAt || 0 : 0, pend = state.pvRollsPend;
+  if (pend && pend.hero === (state.me && state.me.heroId) && pend.at > at) return pend.list;
+  if (pend && pend.at <= at) state.pvRollsPend = null;
+  return cleanRolls(h && h.rolls);
+}
+const pvPoolText = () => {
+  const terms = PV_DICE.filter(f => state.pvPool.d[f]).map(f => ({ n: state.pvPool.d[f], f, s: 1 }));
+  if (state.pvPool.k) terms.push({ k: state.pvPool.k });
+  return terms.some(t => t.k == null) ? diceText(terms) : '';
+};
+let pvDiceKey = '';
+function renderPvDice(force) {
+  const el = $('#pvDice'), tab = $('#pvDiceTab'); if (!el) return;
+  const open = state.pvDiceOpen;
+  $('#pvMapBody').classList.toggle('dice-off', !open);
+  tab.setAttribute('aria-expanded', String(open)); tab.title = open ? 'Hide the dice' : 'Show the dice';
+  el.hidden = !open;
+  if (!open) { el.innerHTML = ''; pvDiceKey = ''; return; }
+  if (state.pvRollsEdit && !force) return;  // don't wipe what they're typing
+  const mine = pvMyRolls(), share = pvCanShare(), hero = pvHeroRoster();
+  const key = JSON.stringify([state.pvDiceTab, state.pvPriv, state.pvMode, state.pvPool, state.pvMyLog.slice(0, 6), mine, share, !!state.me, state.pvRollsEdit, !!state.pvRollsPend, LANG]);
+  if (key === pvDiceKey && !force) return;
+  pvDiceKey = key;
+  const scroll = el.querySelector('.pv-dice-scroll'), top = scroll ? scroll.scrollTop : 0;
+  let body = '';
+  if (state.pvDiceTab === 'dice') {
+    const pool = pvPoolText();
+    body = `<div class="pv-dice-grid">${PV_DICE.map(f => `<button type="button" class="pv-die" data-act="pv-die" data-f="${f}">d${f}${state.pvPool.d[f] ? `<i>${state.pvPool.d[f]}</i>` : ''}</button>`).join('')}</div>
+      <div class="pv-pool">
+        <div class="pv-pool-txt">${pool ? `<b>${esc(pool)}</b>` : '<span>Tap dice to add them</span>'}</div>
+        <div class="pv-pool-mod"><span>Modifier</span><button type="button" class="icon-btn" data-act="pv-mod" data-d="-1" aria-label="Lower the modifier">−</button><b>${sgn(state.pvPool.k)}</b><button type="button" class="icon-btn" data-act="pv-mod" data-d="1" aria-label="Raise the modifier">+</button></div>
+        <div class="pv-pool-btns"><button type="button" class="btn small" data-act="pv-pool-clear"${pool || state.pvPool.k ? '' : ' disabled'}>Clear</button><button type="button" class="btn small primary" data-act="pv-pool-roll"${pool ? '' : ' disabled'}>Roll</button></div>
+      </div>`;
+  } else if (!state.me) {
+    body = '<p class="hint pv-dice-note">Join the table with a hero to use their rolls.</p>';
+  } else if (state.pvRollsEdit) {
+    body = `<div class="rolls-ed" id="pvRollsEd">${rollsEdHtml(mine)}</div><p class="err" id="pvRollsErr" hidden></p>
+      <div class="pv-pool-btns"><button type="button" class="btn small" data-act="pv-rolls-cancel">Cancel</button><button type="button" class="btn small primary" data-act="pv-rolls-save">Save</button></div>`;
+  } else {
+    body = (mine.length ? `<ol class="pv-roll-list">${mine.map((r, i) => `<li class="pv-roll-card"><b class="no-tr">${esc(r.name)}</b><div class="pv-roll-btns">${r.k === 'atk'
+        ? `<button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="hit"><span>To hit</span> <b>${sgn(r.hit)}</b></button><button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="dmg"><span>Damage</span> <b class="no-tr">${esc(r.dmg)}</b></button>`
+        : `<button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="abil"><span>Roll</span> <b>${sgn(r.mod)}</b></button>`}</div></li>`).join('')}</ol>`
+      : `<p class="hint pv-dice-note no-tr">${LANG === 'pt' ? `Nenhuma rolagem na ficha de ${hero ? `<b>${esc(hero.name)}</b>` : 'seu herói'} ainda. Toque em Editar para adicionar ataques e testes.` : `No rolls on ${hero ? `<b>${esc(hero.name)}</b>’s` : 'your hero’s'} card yet. Tap Edit to add attacks and ability rolls.`}</p>`)
+      + `<div class="pv-pool-btns">${state.pvRollsPend ? '<span class="hint">Saving through the GM’s app…</span>' : ''}<button type="button" class="btn small" data-act="pv-rolls-edit">Edit</button></div>`;
+  }
+  const last = state.pvMyLog[0], editing = state.pvDiceTab === 'mine' && state.pvRollsEdit && !!state.me;
+  el.innerHTML = `<div class="pv-dice-head"><h3>Dice</h3>${share ? `<button type="button" class="pv-vis${state.pvPriv ? ' priv' : ''}" data-act="pv-priv" aria-pressed="${state.pvPriv}" title="Who sees your rolls">${state.pvPriv ? 'Only the GM sees' : 'Everyone sees'}</button>` : '<span class="hint">Rolls stay on this screen</span>'}</div>
+    <div class="seg pv-dice-tabs" role="tablist"><button type="button" role="tab" data-act="pv-dtab" data-tab="dice" aria-selected="${state.pvDiceTab === 'dice'}">Dice</button><button type="button" role="tab" data-act="pv-dtab" data-tab="mine" aria-selected="${state.pvDiceTab === 'mine'}">My rolls</button></div>
+    ${editing ? '' : `<div class="seg pv-dice-modes" role="group" aria-label="d20 rolls">${[['dis', 'Disadvantage'], ['normal', 'Normal'], ['adv', 'Advantage']].map(([m, l]) => `<button type="button" data-act="pv-mode" data-pvmode="${m}" aria-pressed="${state.pvMode === m}">${l}</button>`).join('')}</div>`}
+    <div class="pv-dice-scroll">${body}</div>
+    ${editing ? '' : `<div class="pv-dice-res" aria-live="polite">${last ? `<div class="pv-res-last"><span class="tot${last.crit ? ' ' + last.crit : ''}">${last.total}</span><span class="what"><b class="no-tr">${esc(last.label)}</b><span class="no-tr">${esc(last.pretty)} → ${last.rolls.join(', ')}</span>${last.priv ? '<span class="pv-res-priv">Only the GM sees</span>' : ''}</span></div>`
+      + (state.pvMyLog.length > 1 ? `<ol class="pv-res-log">${state.pvMyLog.slice(1, 6).map(r => `<li><span class="no-tr">${esc(r.label)}</span><b>${r.total}</b></li>`).join('')}</ol>` : '')
+      : '<p class="hint">Your rolls show here.</p>'}</div>`}`;
+  const sc = el.querySelector('.pv-dice-scroll'); if (sc) sc.scrollTop = top;
+}
+function pvRoll(expr, label, src, crit) {
+  const r = rollText(expr, state.pvMode, crit); if (!r) return;
+  const priv = pvCanShare() && state.pvPriv;
+  const e = { id: uid(), label, src: src || '', pretty: r.pretty, rolls: r.rolls, total: r.total, crit: r.crit, priv, at: Date.now() };
+  state.pvMyLog.unshift(e); state.pvMyLog.length = Math.min(state.pvMyLog.length, 12);
+  renderPvDice();
+  const res = document.querySelector('.pv-res-last'); if (res) { res.classList.remove('fresh'); void res.offsetWidth; res.classList.add('fresh'); }
+  if (!pvCanShare()) return;
+  const { src: _s, ...send } = e;
+  state.pvRollq = [send, ...state.pvRollq].slice(0, 6);
+  SITE.seatRoll(SITE.linkCode(), state.me.heroId, state.pvRollq).catch(err => { console.warn('seatRoll failed', err); toast(LANG === 'pt' ? 'A rolagem não chegou ao mestre. Verifique a conexão.' : 'The roll didn’t reach the GM. Check your connection.'); });
+}
+function pvDiceAction(act, t) {
+  const pt = LANG === 'pt', narrow = matchMedia('(max-width: 640px)').matches;
+  switch (act) {
+    case 'pv-dice':
+      state.pvDiceOpen = !state.pvDiceOpen; ls.set('pb-pv-dice', state.pvDiceOpen ? 'open' : 'closed');
+      if (state.pvDiceOpen && narrow && state.pvSideOpen) { state.pvSideOpen = false; renderPvSide(); }  // phones: one column at a time
+      break;
+    case 'pv-dtab': state.pvDiceTab = t.dataset.tab === 'mine' ? 'mine' : 'dice'; ls.set('pb-pv-dtab', state.pvDiceTab); break;
+    case 'pv-priv': state.pvPriv = !state.pvPriv; ls.set('pb-pv-priv', state.pvPriv ? '1' : ''); break;
+    case 'pv-mode': state.pvMode = ['adv', 'dis'].includes(t.dataset.pvmode) ? t.dataset.pvmode : 'normal'; break;
+    case 'pv-die': { const f = +t.dataset.f; state.pvPool.d[f] = Math.min(20, (state.pvPool.d[f] || 0) + 1); break; }
+    case 'pv-mod': state.pvPool.k = clampInt(state.pvPool.k + +t.dataset.d, -30, 30); break;
+    case 'pv-pool-clear': state.pvPool = { d: {}, k: 0 }; break;
+    case 'pv-pool-roll': { const x = pvPoolText(); if (x) { pvRoll(x, x.replace(/\s/g, ''), 'pool'); state.pvPool = { d: {}, k: 0 }; } break; }
+    case 'pv-myroll': {
+      const r = pvMyRolls()[+t.dataset.i]; if (!r) return;
+      const part = t.dataset.part;
+      if (part === 'hit') pvRoll('1d20' + (r.hit < 0 ? '' : '+') + r.hit, `${r.name} · ${pt ? 'acerto' : 'to hit'}`, r.id + ':hit');
+      else if (part === 'abil') pvRoll('1d20' + (r.mod < 0 ? '' : '+') + r.mod, r.name, r.id + ':abil');
+      else {  // damage: doubled dice right after a natural 20 with this attack
+        const prev = state.pvMyLog[0], crit = !!(prev && prev.src === r.id + ':hit' && prev.crit === 'crit');
+        pvRoll(r.dmg, `${r.name} · ${pt ? 'dano' : 'damage'}${crit ? (pt ? ' (crítico)' : ' (crit)') : ''}`, r.id + ':dmg', crit);
+      }
+      return;
+    }
+    case 'pv-rolls-edit': state.pvRollsEdit = true; renderPvDice(true); return;
+    case 'pv-rolls-cancel': state.pvRollsEdit = false; renderPvDice(true); return;
+    case 'pv-rolls-save': {
+      const res = readRollsEd($('#pvRollsEd'));
+      if (res.err) { const e = $('#pvRollsErr'); e.textContent = res.err; e.hidden = false; return; }
+      if (!state.me || !SITE || !SITE.seatRolls) { state.pvRollsEdit = false; renderPvDice(true); return; }
+      const at = Date.now(), hero = state.me.heroId;
+      state.pvRollsPend = { list: res.list, at, hero }; state.pvRollsEdit = false;
+      SITE.seatRolls(SITE.linkCode(), hero, { list: res.list, at }).catch(err => { console.warn('seatRolls failed', err); state.pvRollsPend = null; renderPvDice(true); toast(pt ? 'Não foi possível salvar as rolagens. Verifique a conexão.' : 'Couldn’t save the rolls. Check your connection.'); });
+      renderPvDice(true); return;
+    }
+  }
+  renderPvDice();
 }
 /* Player screen: shows the turn order baked into this version of the page (a new version replaces it). */
 /* Players' screen: keep the device awake. A dimmed or locked phone pauses the page, and updates then arrive late. */
@@ -1828,7 +2099,12 @@ document.addEventListener('click', async ev => {
       break;
     }
     case 'pv-pin-close': $('#pvPinNote').hidden = true; break;
-    case 'pv-side': state.pvSideOpen = !state.pvSideOpen; ls.set('pb-pv-side', state.pvSideOpen ? 'open' : 'closed'); renderPvSide(); break;
+    case 'pv-side': state.pvSideOpen = !state.pvSideOpen; ls.set('pb-pv-side', state.pvSideOpen ? 'open' : 'closed'); renderPvSide();
+      if (state.pvSideOpen && state.pvDiceOpen && matchMedia('(max-width: 640px)').matches) { state.pvDiceOpen = false; renderPvDice(); }
+      break;
+    case 'pv-dice': case 'pv-dtab': case 'pv-priv': case 'pv-mode': case 'pv-die': case 'pv-mod': case 'pv-pool-clear': case 'pv-pool-roll':
+    case 'pv-myroll': case 'pv-rolls-edit': case 'pv-rolls-cancel': case 'pv-rolls-save': pvDiceAction(t.dataset.act, t); break;
+    case 'rolls-add': case 'rolls-del': rollsEdAction(t.dataset.act, t); break;
     case 'fullscreen': toggleFullscreen(); break;
     case 'dm-signin': loginStart('gm'); break;
     case 'admin-signin': loginStart('admin'); break;
@@ -2829,7 +3105,7 @@ async function startJoin() {
     renderJoin((LANG === 'pt' ? 'Não foi possível conectar à mesa. Recarregue para tentar de novo.' : 'Couldn’t connect to join the table. Reload to try again.') + (why ? ` (${why})` : ''));
     return;
   }
-  SITE.watchRoster(r => { joinRoster = r; if (r && r.lang && r.lang !== LANG) setLang(r.lang, false); renderJoin(); });
+  SITE.watchRoster(r => { joinRoster = r; if (r && r.lang && r.lang !== LANG) setLang(r.lang, false); renderJoin(); renderPvDice(); });
   SITE.watchSeats(code, s => {
     if (joinFresh) {
       joinFresh = false;
@@ -3117,7 +3393,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Darkvision (ft)": "Visão no escuro (pés)", "Drag to turn": "Arraste para girar","Line of sight: each player sees only what their hero sees": "Linha de visão: cada jogador vê só o que o seu herói vê",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Attack": "Ataque", "Ability roll": "Teste", "+ Attack": "+ Ataque", "+ Ability roll": "+ Teste", "Name, e.g. Longsword": "Nome, ex.: Espada longa", "Name, e.g. Stealth": "Nome, ex.: Furtividade", "To hit (d20 +)": "Acerto (d20 +)", "Modifier (d20 +)": "Modificador (d20 +)", "e.g. 1d8+3": "ex.: 1d8+3", "Attacks and ability rolls the player taps on their screen. Players can edit them too.": "Ataques e testes que o jogador toca na tela dele. Os jogadores também podem editá-los.", "My rolls": "Minhas rolagens", "Everyone sees": "Todos veem", "Only the GM sees": "Só o mestre vê", "Who sees your rolls": "Quem vê suas rolagens", "Rolls stay on this screen": "As rolagens ficam nesta tela", "Tap dice to add them": "Toque nos dados para somá-los", "Modifier": "Modificador", "Lower the modifier": "Diminuir o modificador", "Raise the modifier": "Aumentar o modificador", "Roll": "Rolar", "To hit": "Acerto", "Disadvantage": "Desvantagem", "Normal": "Normal", "Advantage": "Vantagem", "Join the table with a hero to use their rolls.": "Entre na mesa com um herói para usar as rolagens dele.", "Tap Edit to add attacks and ability rolls.": "Toque em Editar para adicionar ataques e testes.", "No rolls on your hero’s card yet. Tap Edit to add attacks and ability rolls.": "Nenhuma rolagem na ficha do seu herói ainda. Toque em Editar para adicionar ataques e testes.", "Saving through the GM’s app…": "Salvando pelo app do mestre…", "Your rolls show here.": "Suas rolagens aparecem aqui.", "Show the dice": "Mostrar os dados", "Hide the dice": "Esconder os dados", "Darkvision (ft)": "Visão no escuro (pés)", "Drag to turn": "Arraste para girar","Line of sight: each player sees only what their hero sees": "Linha de visão: cada jogador vê só o que o seu herói vê",
 "Take this token off the map (it stays in your Tokens)": "Tirar este token do mapa (ele continua nos seus Tokens)","Grid": "Grade", "Fog": "Névoa", "Walls": "Paredes", "Grid lines, snapping and square size": "Linhas da grade, encaixe e tamanho do quadrado",
 "Darkness and lights": "Escuridão e luzes",
   "Walls and doors: they block light and sight": "Paredes e portas: bloqueiam luz e visão", "Walls tool": "Ferramenta de paredes", "Wall ▬": "Parede ▬", "Door ▯": "Porta ▯",
