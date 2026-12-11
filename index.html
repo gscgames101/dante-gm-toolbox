@@ -12,7 +12,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="site.js"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261210-224545"><\/script>')</script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261211-123922"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1222,7 +1222,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261210-224545';
+const APP_BUILD = '20261211-123922';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2235,18 +2235,35 @@ function isLit(m, pt) {
   return L.src.some(s => { const r = (s.b + s.d) * L.px; return r > 0 && Math.hypot(pt.x - s.x, pt.y - s.y) <= r && !wallBetween(L.walls || [], s, pt); });
 }
 // Players don't see creatures standing in the dark (their own heroes they always see).
-const darkHides = (m, t) => !!(m.light && m.light.on && m.light.level === 'dark' && !t.pc && !isLit(m, t));
+/* Darkvision: heroes see in the dark within their range (walls block it), in black and white.
+   The GM: every hero on the map. A player's screen: their own hero (or every hero, on a screen nobody has joined). */
+function dvViewers(m, dm) { return (dm ? resolveTokens(m).filter(t => t.pc && !t.hidden && !inSpawn(t)) : sightViewers(m)).filter(t => +t.dv > 0); }
+function dvSees(m, vs, pt) {
+  const L = lightView(m); if (!L || !vs.length) return false;
+  return vs.some(v => Math.hypot(pt.x - v.x, pt.y - v.y) <= v.dv * L.px && !wallBetween(L.walls || [], v, pt));
+}
+const darkHides = (m, t) => !!(m.light && m.light.on && m.light.level === 'dark' && !t.pc && !isLit(m, t) && !dvSees(m, dvViewers(m, true), t));
+// A player's screen: a creature in the dark shows only if it's lit or their own hero sees it with darkvision.
+const pvDarkHides = (m, t) => !!(m.light && m.light.on && m.light.level === 'dark' && !t.pc && !isLit(m, t) && !dvSees(m, dvViewers(m, false), t));
 let darkCache = { key: '', html: '' };
+// The black-and-white copy of the map where heroes see by darkvision. Drawn first, under the marks; darkSvg makes it.
+function dvGraySvg(m, dm, id) { darkSvg(m, dm, id); return darkCache.gray || ''; }
 function darkSvg(m, dm, id) {
-  const L = lightView(m); if (!L || !L.on) return '';
-  const W = m.w || 1000, H = m.h || 1000, key = JSON.stringify([id, dm, W, H, L.level, L.walls, L.src, L.px]);
+  const L = lightView(m); if (!L || !L.on) { darkCache = { key: '', html: '', gray: '' }; return ''; }
+  const vs = dvViewers(m, dm).map(v => [Math.round(v.x), Math.round(v.y), v.dv]);
+  const W = m.w || 1000, H = m.h || 1000, key = JSON.stringify([id, dm, W, H, L.level, L.walls, L.src, L.px, vs, m.image]);
   if (darkCache.key === key) return darkCache.html;
   const poly = rs => rs.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join(' ');
-  let dim = '', bright = '', tint = '', gi = 0;
+  let dim = '', bright = '', tint = '', gi = 0, dvs = '', lit = '';
+  for (const [x, y, dv] of vs) {  // darkvision: seen as dim light, without colour
+    const R = dv * L.px, rays = litRays(L.walls || [], x, y, R);
+    dvs += `<polygon points="${poly(rays.map(q => ({ x: x + Math.cos(q.a) * Math.min(q.r, R), y: y + Math.sin(q.a) * Math.min(q.r, R) })))}" fill="#4d4d4d"/>`;
+  }
   for (const s of L.src) {
     const rb = (+s.b || 0) * L.px, rd = ((+s.b || 0) + (+s.d || 0)) * L.px; if (!(rd > 0)) continue;
     const rays = litRays(L.walls || [], +s.x, +s.y, rd), at = (q, R) => ({ x: +s.x + Math.cos(q.a) * Math.min(q.r, R), y: +s.y + Math.sin(q.a) * Math.min(q.r, R) });
     if (rd > rb) dim += `<polygon points="${poly(rays.map(q => at(q, rd)))}" fill="#7f7f7f"/>`;  // dim light: half as dark
+    if (vs.length) lit += `<polygon points="${poly(rays.map(q => at(q, rd)))}" fill="#000"/>`;  // any light: colours show again
     if (rb > 0) bright += `<polygon points="${poly(rays.map(q => at(q, rb)))}" fill="#000"/>`;   // bright light: no darkness
     const col = LIGHT_COLORS[s.c];
     if (col) {  // coloured light: a glow strongest at the source, fading to nothing at the edge of its reach
@@ -2260,10 +2277,14 @@ function darkSvg(m, dm, id) {
   // Soft edges: the lit shapes are blurred by about a third of a square, so light fades out instead of stopping at a line.
   const soft = Math.max(2, L.px * 5 * 0.35).toFixed(1);
   const html = `<defs><filter id="darksoft-${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feGaussianBlur stdDeviation="${soft}"/></filter>`
-    + `<mask id="dark-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><g filter="url(#darksoft-${id})">${dim}${bright}</g></mask></defs>`
+    + `<mask id="dark-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><g filter="url(#darksoft-${id})">${dim}${dvs}${bright}</g></mask></defs>`
     + `<rect width="${W}" height="${H}" fill="#000" opacity="${op}" mask="url(#dark-${id})" pointer-events="none"/>`
     + (tint ? `<g filter="url(#darksoft-${id})" style="mix-blend-mode:overlay" pointer-events="none">${tint}</g>` : '');
-  darkCache = { key, html };
+  const gray = !dvs || !isAssetId(m.image) ? '' : `<defs><filter id="dvgray-${id}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter>`
+    + `<mask id="dvmask-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#000"/>`
+    + `<g filter="url(#darksoft-${id})">${dvs.replaceAll('fill="#4d4d4d"', 'fill="#fff"')}${lit}</g></mask></defs>`
+    + `<image href="${imgSrc(m.image)}" width="${W}" height="${H}" preserveAspectRatio="none" filter="url(#dvgray-${id})" mask="url(#dvmask-${id})" pointer-events="none"/>`;
+  darkCache = { key, html, gray };
   return html;
 }
 // The GM's view of walls and lights while lighting is on (players never see these).
@@ -2477,7 +2498,7 @@ function pvSvgHtml(m) {
   const k = 1 / (pvViewer && pvViewer.s || 1), mine = state.me ? state.me.heroId : null;
   pvDrawnS = pvViewer ? pvViewer.s : 1;
   const others = (Array.isArray(m.pmeasures) ? m.pmeasures : []).filter(d => d && d.hero !== mine).map(d => measureDraw(cleanMeasure(d, d.who), k)).join('');
-  return gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false) + sightSvg(m, 'pv') + darkSvg(m, false, 'pv')  // darkness and fog on top: they hide marks too
+  return dvGraySvg(m, false, 'pv') + gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false) + sightSvg(m, 'pv') + darkSvg(m, false, 'pv')  // darkness and fog on top: they hide marks too
     + measureDraw(cleanMeasure(m.measure, ''), k) + others + measureDraw(pvMeasureData(m), k);
 }
 // Measurement labels and lines are sized for the screen: redraw them after zooming (once per frame at most).
@@ -2544,7 +2565,7 @@ const pvCanMove = t => !!(SITE && SITE.seatMove && state.role === 'player' && !s
 let pvMoveWait = null;  // a move sent but not yet seen on the map: put the token back if the DM's app doesn't take it
 function pvDrawToks() {
   const m = state.pvMapData; if (!m) return;
-  $('#pvToks').innerHTML = tokensHtml((m.tokens || []).filter(t => t.pc || inSight(m, t)), { turn: state.pvTurnId, rot: pvCanMove });  // creatures out of sight: not shown
+  $('#pvToks').innerHTML = tokensHtml((m.tokens || []).filter(t => t.pc || (inSight(m, t) && !pvDarkHides(m, t))), { turn: state.pvTurnId, rot: pvCanMove });  // creatures out of sight: not shown
   (m.tokens || []).forEach(t => { if (pvCanMove(t)) { const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(t.id)}"]`); if (el) el.classList.add('mine'); } });
 }
 function pvMoveTool() {
@@ -2774,7 +2795,7 @@ function renderJoin(err) {
   if (now && now !== before) seatHeartbeat();
   $('#pvMe').hidden = !state.me;
   if (state.me) { $('#pvMeName').textContent = state.me.name; $('#pvMeHero').textContent = state.me.hero || '—'; }
-  if (now !== before) { renderPlayerView(state.pvLast || null); renderPvTools(); pvShareKey = 'null'; pvShareSoon(); }
+  if (now !== before) { renderPlayerView(state.pvLast || null); renderPvTools(); pvShareKey = 'null'; pvShareSoon(); if (state.pvMapData) renderPvTab(); }  // their hero's sight and darkvision
   view.hidden = !!state.me;
   if (state.me) { joinAutoPicked = false; return; }
   const gone = !joinRoster || !!err;
@@ -3037,7 +3058,7 @@ const PT = {
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
-  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Drag to turn": "Arraste para girar","Line of sight: each player sees only what their hero sees": "Linha de visão: cada jogador vê só o que o seu herói vê",
+  "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Darkvision (ft)": "Visão no escuro (pés)", "Drag to turn": "Arraste para girar","Line of sight: each player sees only what their hero sees": "Linha de visão: cada jogador vê só o que o seu herói vê",
 "Take this token off the map (it stays in your Tokens)": "Tirar este token do mapa (ele continua nos seus Tokens)","Grid": "Grade", "Fog": "Névoa", "Walls": "Paredes", "Grid lines, snapping and square size": "Linhas da grade, encaixe e tamanho do quadrado",
 "Darkness and lights": "Escuridão e luzes",
   "Walls and doors: they block light and sight": "Paredes e portas: bloqueiam luz e visão", "Walls tool": "Ferramenta de paredes", "Wall ▬": "Parede ▬", "Door ▯": "Porta ▯",
