@@ -12,7 +12,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="site.js"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261211-130712"><\/script>')</script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261211-164541"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -913,9 +913,9 @@ button.cb-pic { cursor: zoom-in; }
 .pv-map-body { position: relative; flex: 1; min-height: 0; display: flex; gap: 10px; }
 .pv-map-body .map-stage { flex: 1; min-width: 0; }
 /* players' map: the turn order in a column on the left, folding away with a side tab (like the Maps tab's list) */
-.pv-map-body { gap: 0; }
+.pv-map-body { gap: 0; } /* the turn order floats over the map: the map keeps its full width */
 .pv-map-body .pv-pin { margin-left: 10px; }
-.pv-init-pane { flex: none; width: 260px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius) 0 0 var(--radius); border-right: 0; background: var(--bg); }
+.pv-init-pane { position: absolute; left: 0; top: 0; bottom: 0; z-index: 5; width: min(260px, 72vw); display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-right: 0; border-radius: var(--radius) 0 0 var(--radius); background: var(--bg); box-shadow: 6px 0 18px #0008; }
 .pv-init-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 12px; }
 .pv-init-head { display: flex; align-items: baseline; gap: 10px; padding: 12px 12px 8px; }
 .pv-init-head h3 { margin: 0; }
@@ -934,16 +934,10 @@ button.cb-pic { cursor: zoom-in; }
 .pv-init-txt span { font-size: .8rem; color: var(--muted); }
 .pv-init-txt span:empty { display: none; }
 .pv-init-sep { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; padding: 6px 2px 0; }
-.pv-map-body .pv-side-tab { display: flex; flex: none; border: 1px solid var(--line); border-radius: 0; margin-right: 8px; }
+.pv-map-body .pv-side-tab { display: flex; position: absolute; top: 0; bottom: 0; left: min(260px, 72vw); z-index: 5; border: 1px solid var(--line); border-radius: 0 var(--radius) var(--radius) 0; background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: 6px 0 18px #0008; }
 .pv-map-body .pv-side-tab[hidden] { display: none; }
-.pv-map-body.side-off .pv-side-tab { border-radius: var(--radius) 0 0 var(--radius); margin-right: 0; border-right: 0; }
-.pv-map-body.side-off .pv-side-tab + .map-stage { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.pv-map-body.side-off .pv-side-tab { left: 0; border-radius: var(--radius) 0 0 var(--radius); box-shadow: none; }
 .pv-map-body.side-off .side-tab-chev { transform: scaleX(-1); }
-/* phones: the open column lies over the map (the map keeps its full width); the tab sits on its edge */
-@media (max-width: 640px) {
-  .pv-init-pane { position: absolute; left: 0; top: 0; bottom: 0; z-index: 5; width: min(240px, 72vw); box-shadow: 6px 0 18px #0009; }
-  .pv-map-body:not(.side-off) .pv-side-tab { position: absolute; left: min(240px, 72vw); top: 0; bottom: 0; z-index: 5; margin: 0; border-radius: 0 var(--radius) var(--radius) 0; box-shadow: 6px 0 18px #0009; }
-}
 .pv-pin { flex: none; width: 320px; display: flex; flex-direction: column; gap: 14px; padding: 12px 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow-y: auto; }
 .pv-pin[hidden] { display: none; }
 .pv-pin-head { display: flex; align-items: center; gap: 8px; margin: -4px -6px -4px 0; }
@@ -1258,7 +1252,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261211-130712';
+const APP_BUILD = '20261211-164541';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
