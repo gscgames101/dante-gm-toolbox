@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-145603"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-145603"><\/script>')</script>
+<script src="site.js?b=20261214-150713"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-150713"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1125,6 +1125,8 @@ button.cb-pic { cursor: zoom-in; }
 .map-tip[hidden] { display: none; }
 .map-stage.panning, .map-stage.panning.drawing { cursor: grab; }
 .map-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.map-canvas canvas.lyr { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.map-canvas canvas.tint { mix-blend-mode: overlay; }
 .map-canvas img, .map-canvas svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 .map-canvas .dmonly { opacity: .55; }
 /* Players' screen: Initiative / Map switch, and the map filling the screen */
@@ -1362,7 +1364,7 @@ button.cb-pic { cursor: zoom-in; }
         <button type="button" class="side-tab pv-side-tab" id="pvSideTab" data-act="pv-side" aria-expanded="true" aria-controls="pvSide" title="Hide the turn order" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg><span class="side-tab-chev" aria-hidden="true">‹</span>
         </button>
-        <div class="map-stage" id="pvStage"><div class="map-canvas" id="pvCanvas"><img id="pvMapImg" alt="" draggable="false"><svg id="pvSvg" xmlns="http://www.w3.org/2000/svg"></svg><div class="map-toks pv-toks" id="pvToks"></div></div><div class="map-tip" hidden></div><div class="pv-measure-chip" id="pvMeasureChip" hidden></div></div>
+        <div class="map-stage" id="pvStage"><div class="map-canvas" id="pvCanvas"><img id="pvMapImg" alt="" draggable="false"><canvas class="lyr" id="pvGrayC" style="display:none"></canvas><svg id="pvSvg" xmlns="http://www.w3.org/2000/svg"></svg><canvas class="lyr" id="pvShadeC" style="display:none"></canvas><canvas class="lyr tint" id="pvTintC" style="display:none"></canvas><svg id="pvSvgTop" xmlns="http://www.w3.org/2000/svg"></svg><div class="map-toks pv-toks" id="pvToks"></div></div><div class="map-tip" hidden></div><div class="pv-measure-chip" id="pvMeasureChip" hidden></div></div>
         <aside class="pv-pin" id="pvPinNote" aria-label="Pin" aria-live="polite" hidden>
           <div class="pv-pin-head">
             <span class="pv-pin-dot" id="pvPinDot"></span>
@@ -1594,7 +1596,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-145603';
+const APP_BUILD = '20261214-150713';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -3444,12 +3446,12 @@ function dvSees(m, vs, pt) {
 const darkHides = (m, t) => !!(m.light && m.light.on && m.light.level === 'dark' && !t.pc && !isLit(m, t) && !dvSees(m, dvViewers(m, true), t));
 // A player's screen: a creature in the dark shows only if it's lit or their own hero sees it with darkvision.
 const pvDarkHides = (m, t) => !!(m.light && m.light.on && m.light.level === 'dark' && !t.pc && !isLit(m, t) && !dvSees(m, dvViewers(m, false), t));
-/* Light, darkvision and line of sight are drawn as small pictures: the lit shapes are painted on a canvas at most
-   LIGHT_MAX pixels across, blurred there once, and the map shows the result as a plain image. Zooming and panning
-   only scale that image (the graphics card does it); it's redrawn only when the light changes, and the picture is
-   packed in the background, so the old light shows for a moment until the new one is ready. The blur is soft
-   anyway, so the smaller size doesn't show. */
-const LIGHT_MAX = 1024, lightRedraw = {};  // lightRedraw.dm / .pv: redraw that map once a slower picture is ready
+/* Light, darkvision and line of sight are painted on canvases that stay in the map, between its layers: "gray" (the
+   map in black and white where heroes see only by darkvision) under the grid, "shade" (darkness, and what no hero sees)
+   and "tint" (coloured light) over it. The lit shapes are blurred at a small size (at most LIGHT_MAX across) and the
+   canvas is stretched over the map, so zooming and panning cost nothing. They're repainted only when the light or the
+   heroes change, at most once a frame, and straight away on a new map so it never shows unlit. */
+const LIGHT_MAX = 800;
 let canvasFx = null;
 function canvasFilters() {  // can a canvas blur by itself? (if not, the blur is done by hand below)
   if (canvasFx !== null) return canvasFx;
@@ -3479,11 +3481,11 @@ function boxBlur3(px, w, h, sigma, ch) {
   for (let i = 0; i < w * h; i++) px[i * 4 + ch] = a[i];
 }
 const newCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const lightSize = (W, H) => { const k = Math.min(1, LIGHT_MAX / Math.max(W, H, 1)); return [Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)), k]; };
+const lightSize = (W, H) => { const k = Math.min(1, LIGHT_MAX / Math.max(W, H, 1)); return [Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k))]; };
 const fillPolys = (g, list, col) => { g.fillStyle = col; for (const pts of list) { if (pts.length < 3) continue; g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); g.closePath(); g.fill(); } };
-// Paint shapes (in map units, light = white on black) small, blur them, and return the light (0–255) of each pixel.
+// Paint shapes (map units; light = white on black) small, blur them, and return the light (0–255) of each pixel.
 function softPlane(W, H, sigma, paint) {
-  const [w, h, k] = lightSize(W, H), s = sigma * k;
+  const [w, h] = lightSize(W, H), s = sigma * w / W;
   const c = newCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
   g.setTransform(w / W, 0, 0, h / H, 0, 0); paint(g); g.setTransform(1, 0, 0, 1, 0, 0);
@@ -3496,113 +3498,142 @@ function softPlane(W, H, sigma, paint) {
   const v = new Uint8ClampedArray(w * h); for (let i = 0; i < v.length; i++) v[i] = px[i * 4];
   return { w, h, v };
 }
-// One colour everywhere, see-through by alphaOf(light).
-function planeCanvas(P, rgb, alphaOf) {
-  const c = newCanvas(P.w, P.h), g = c.getContext('2d'), img = g.createImageData(P.w, P.h), d = img.data;
-  for (let i = 0, j = 0; i < P.v.length; i++, j += 4) { d[j] = rgb[0]; d[j + 1] = rgb[1]; d[j + 2] = rgb[2]; d[j + 3] = alphaOf(P.v[i]); }
-  g.putImageData(img, 0, 0); return c;
-}
-const imgTag = (url, W, H, extra = '') => `<image href="${url}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none" pointer-events="none"${extra}/>`;
-const dropUrls = C => { (C.urls || []).forEach(u => URL.revokeObjectURL(u)); C.urls = []; };
-const resetLayer = (C, keep) => { dropUrls(C); C.shown = C.seq = (C.seq || 0) + 1; Object.assign(C, { key: '', want: '', html: '', gray: '' }, keep); };
-/* Draw a layer for a new state (key): build() paints the canvases now; they're packed as pictures in the background,
-   then make(urls) gives the markup and the map redraws. Until then the last picture stays (or placeholder, at first). */
-function bakeLayer(C, key, build, redraw, placeholder) {
-  if (C.key === key) return C.html;
-  if (C.want !== key) {
-    C.want = key; const seq = C.seq = (C.seq || 0) + 1;
-    let parts; try { parts = build(); } catch (err) { console.warn('light drawing failed', err); return C.html || placeholder; }
-    Promise.all(Object.entries(parts.canvases).map(([k, c]) => new Promise(res => c.toBlob(b => res([k, b ? URL.createObjectURL(b) : '']), 'image/png')))).then(list => {
-      if (seq <= (C.shown || 0)) { list.forEach(([, u]) => u && URL.revokeObjectURL(u)); return; }
-      dropUrls(C); C.urls = list.map(x => x[1]).filter(Boolean); C.shown = seq;
-      Object.assign(C, { gray: '' }, parts.make(Object.fromEntries(list)), { key });
-      if (redraw) redraw();
-    });
+const showLayer = (c, on) => { c.style.display = on ? '' : 'none'; };
+const fitCanvas = (c, w, h) => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } };
+// Where each hero sees (line of sight): the cone, cut off by walls, and a little circle around the hero.
+function sightPolys(m) {
+  const S = m.sight, seen = [], half = SIGHT_HALF * Math.PI / 180, rel = a => ((a % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+  for (const v of sightViewers(m)) {
+    // the cone: rays within 67.5° either side of the facing, from the hero's centre, cut off by walls
+    const th = (v.a || 0) * Math.PI / 180 - Math.PI / 2, walls = S.walls || [];
+    const rays = litRays(walls, v.x, v.y, S.r).filter(q => Math.abs(rel(q.a - th)) <= half)
+      .concat([th - half, th + half].map(a => ({ a, r: rayHit(walls, v.x, v.y, a, S.r) })))
+      .sort((p, q) => rel(p.a - th) - rel(q.a - th));
+    seen.push([{ x: v.x, y: v.y }, ...rays.map(q => ({ x: v.x + Math.cos(q.a) * Math.min(q.r, S.r), y: v.y + Math.sin(q.a) * Math.min(q.r, S.r) }))]);
+    const r = (S.sq || 50) * 0.75, n = 24;
+    seen.push(Array.from({ length: n }, (_, k) => ({ x: v.x + Math.cos(k / n * 2 * Math.PI) * r, y: v.y + Math.sin(k / n * 2 * Math.PI) * r })));
   }
-  return C.html || placeholder;
+  return seen;
 }
-// A black-and-white copy of the map for darkvision, made once per map picture (until then the map is greyed live).
-const grayMaps = {};
-function grayMapUrl(id, redraw) {
-  const have = grayMaps[id]; if (have) return have.url;
-  const src = imgSrc(id); if (!src || /^data:image\/gif/.test(src)) return '';  // the picture isn't loaded yet
-  const rec = grayMaps[id] = { url: '' };
-  const im = new Image();
-  im.onload = () => {
-    try {
-      const k = Math.min(1, 4096 / Math.max(im.naturalWidth, im.naturalHeight, 1)), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
-      const c = newCanvas(w, h), g = c.getContext('2d', { willReadFrequently: !canvasFilters() });
-      if (canvasFilters()) { g.filter = 'grayscale(1)'; g.drawImage(im, 0, 0, w, h); }
-      else {
-        g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h), p = d.data;
-        for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
-        g.putImageData(d, 0, 0);
-      }
-      c.toBlob(b => { if (!b) return; rec.url = URL.createObjectURL(b); if (redraw) redraw(); }, 'image/jpeg', 0.9);
-    } catch {}  // a picture the canvas may not read: keep greying it live
-  };
-  im.onerror = () => { delete grayMaps[id]; };
-  im.src = src;
-  return '';
+/* Paint one map view's light. Ly = {gray, shade, tint: canvases; img: the map's picture}. m = the map; sm = what line
+   of sight uses ({w, h, sight, tokens}; the map itself on a player's screen); dm = the GM's view. */
+function paintLight(Ly, m, dm, sm) {
+  Ly.args = [m, dm, sm];
+  const base = JSON.stringify([m.image, m.w, m.h]), L = lightView(m), need = !!((L && L.on) || (sm && sm.sight));
+  if (Ly.base !== base || (need && Ly.shade.style.display === 'none')) {  // a new map, or darkness coming on: now
+    Ly.base = base; if (Ly.raf) { cancelAnimationFrame(Ly.raf); Ly.raf = 0; } paintLightNow(Ly); return;
+  }
+  if (!Ly.raf) Ly.raf = requestAnimationFrame(() => { Ly.raf = 0; paintLightNow(Ly); });
 }
-// Darkness, coloured light and the darkvision grey for one map view; dvGraySvg gives the grey part (drawn lower down).
-const darkCaches = {};
-function dvGraySvg(m, dm, id) { darkSvg(m, dm, id); return (darkCaches[id] || {}).gray || ''; }
-function darkSvg(m, dm, id) {
-  const C = darkCaches[id] || (darkCaches[id] = { key: '', want: '', html: '', gray: '', urls: [] });
-  const L = lightView(m); if (!L || !L.on) { if (C.key || C.want) resetLayer(C); return ''; }
-  const vs = dvViewers(m, dm).map(v => [Math.round(v.x), Math.round(v.y), v.dv]);
-  const W = m.w || 1000, H = m.h || 1000, redraw = lightRedraw[dm ? 'dm' : 'pv'];
-  const grayUrl = vs.length && isAssetId(m.image) ? grayMapUrl(m.image, redraw) : '';
-  const key = JSON.stringify([dm, W, H, L.level, L.walls, L.src, L.px, vs, m.image, !!grayUrl]);
-  // Darkness: players see black, the GM a see-through shade. Soft edges: blurred by about a third of a square.
-  const op = dm ? (L.level === 'dim' ? 0.25 : 0.5) : (L.level === 'dim' ? 0.5 : 1), soft = Math.max(2, L.px * 5 * 0.35);
-  if (C.html && C.dims !== W + 'x' + H) resetLayer(C);  // another map: don't show the last one's light on it
-  C.dims = W + 'x' + H;
-  return bakeLayer(C, key, () => {
-    const dims = [], dvs = [], brights = [], lits = [], tints = [];
-    for (const [x, y, dv] of vs) {  // darkvision: seen as dim light, without colour
-      const R = dv * L.px, rays = litRays(L.walls || [], x, y, R);
-      dvs.push(rays.map(q => ({ x: x + Math.cos(q.a) * Math.min(q.r, R), y: y + Math.sin(q.a) * Math.min(q.r, R) })));
-    }
-    for (const s of L.src) {
-      const rb = (+s.b || 0) * L.px, rd = ((+s.b || 0) + (+s.d || 0)) * L.px; if (!(rd > 0)) continue;
-      const rays = litRays(L.walls || [], +s.x, +s.y, rd), at = R => rays.map(q => ({ x: +s.x + Math.cos(q.a) * Math.min(q.r, R), y: +s.y + Math.sin(q.a) * Math.min(q.r, R) }));
-      const reach = at(rd);
-      if (rd > rb) dims.push(reach);       // dim light: half as dark
-      if (vs.length) lits.push(reach);     // any light: colours show again
-      if (rb > 0) brights.push(at(rb));    // bright light: no darkness
-      const col = LIGHT_COLORS[s.c];
-      if (col) tints.push({ x: +s.x, y: +s.y, r: rd, col: col[1], pts: reach });  // a glow strongest at the source, fading to nothing at its reach
-    }
-    const canvases = {};
-    const P = softPlane(W, H, soft, g => { fillPolys(g, dims, '#808080'); fillPolys(g, dvs, '#b2b2b2'); fillPolys(g, brights, '#fff'); });
-    canvases.dark = planeCanvas(P, [0, 0, 0], v => op * (255 - v));
-    if (tints.length) {  // coloured light, laid over the map like a gel
-      const [w, h] = lightSize(W, H), c = newCanvas(w, h), g = c.getContext('2d', { willReadFrequently: !canvasFilters() });
-      g.setTransform(w / W, 0, 0, h / H, 0, 0);
-      for (const t of tints) {
-        const gr = g.createRadialGradient(t.x, t.y, 0, t.x, t.y, t.r), rgba = a => t.col + Math.round(a * 255).toString(16).padStart(2, '0');
-        gr.addColorStop(0, rgba(0.55)); gr.addColorStop(0.6, rgba(0.3)); gr.addColorStop(1, rgba(0));
-        g.save(); g.beginPath(); t.pts.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); g.clip(); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
+function paintLightNow(Ly) {
+  const [m, dm, sm] = Ly.args, W = m.w || 1000, H = m.h || 1000, [w, h] = lightSize(W, H);
+  const L = lightView(m), on = !!(L && L.on), S = sm && sm.sight;
+  // darkness, darkvision and coloured light
+  let dk = '';
+  if (on) {
+    const vs = dvViewers(m, dm).map(v => [Math.round(v.x), Math.round(v.y), v.dv]);
+    dk = JSON.stringify([dm, W, H, L.level, L.walls, L.src, L.px, vs, m.image]);
+    if (dk !== Ly.dk) {
+      const dims = [], dvs = [], brights = [], lits = [], tints = [];
+      for (const [x, y, dv] of vs) {  // darkvision: seen as dim light, without colour
+        const R = dv * L.px, rays = litRays(L.walls || [], x, y, R);
+        dvs.push(rays.map(q => ({ x: x + Math.cos(q.a) * Math.min(q.r, R), y: y + Math.sin(q.a) * Math.min(q.r, R) })));
       }
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      let out = c; const s = soft * w / W;
-      if (canvasFilters()) { out = newCanvas(w, h); const g2 = out.getContext('2d'); g2.filter = `blur(${s.toFixed(2)}px)`; g2.drawImage(c, 0, 0); }
-      else { const d = g.getImageData(0, 0, w, h); for (let ch = 0; ch < 4; ch++) boxBlur3(d.data, w, h, s, ch); g.putImageData(d, 0, 0); }
-      canvases.tint = out;
+      for (const s of L.src) {
+        const rb = (+s.b || 0) * L.px, rd = ((+s.b || 0) + (+s.d || 0)) * L.px; if (!(rd > 0)) continue;
+        const rays = litRays(L.walls || [], +s.x, +s.y, rd), at = R => rays.map(q => ({ x: +s.x + Math.cos(q.a) * Math.min(q.r, R), y: +s.y + Math.sin(q.a) * Math.min(q.r, R) }));
+        const reach = at(rd);
+        if (rd > rb) dims.push(reach);       // dim light: half as dark
+        if (vs.length) lits.push(reach);     // any light: colours show again
+        if (rb > 0) brights.push(at(rb));    // bright light: no darkness
+        const col = LIGHT_COLORS[s.c];
+        if (col) tints.push({ x: +s.x, y: +s.y, r: rd, col: col[1], pts: reach });  // a glow strongest at the source, fading to nothing at its reach
+      }
+      // Darkness: players see black, the GM a see-through shade. Soft edges: blurred by about a third of a square.
+      const soft = Math.max(2, L.px * 5 * 0.35);
+      Ly.op = dm ? (L.level === 'dim' ? 0.25 : 0.5) : (L.level === 'dim' ? 0.5 : 1);
+      Ly.darkP = softPlane(W, H, soft, g => { fillPolys(g, dims, '#808080'); fillPolys(g, dvs, '#b2b2b2'); fillPolys(g, brights, '#fff'); });
+      // coloured light, laid over the map like a gel
+      showLayer(Ly.tint, tints.length > 0);
+      if (tints.length) {
+        const c = newCanvas(w, h), g = c.getContext('2d', { willReadFrequently: !canvasFilters() });
+        g.setTransform(w / W, 0, 0, h / H, 0, 0);
+        for (const t of tints) {
+          const gr = g.createRadialGradient(t.x, t.y, 0, t.x, t.y, t.r), hex = a => t.col + Math.round(a * 255).toString(16).padStart(2, '0');
+          gr.addColorStop(0, hex(0.55)); gr.addColorStop(0.6, hex(0.3)); gr.addColorStop(1, hex(0));
+          g.save(); g.beginPath(); t.pts.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); g.clip(); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
+        }
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        const s = soft * w / W; fitCanvas(Ly.tint, w, h);
+        const gt = Ly.tint.getContext('2d'); gt.clearRect(0, 0, w, h);
+        if (canvasFilters()) { gt.filter = `blur(${s.toFixed(2)}px)`; gt.drawImage(c, 0, 0); gt.filter = 'none'; }
+        else { const d = g.getImageData(0, 0, w, h); for (let ch = 0; ch < 4; ch++) boxBlur3(d.data, w, h, s, ch); gt.putImageData(d, 0, 0); }
+      }
+      // darkvision: where heroes see only by darkvision (no light there), the map turns black and white
+      Ly.grayMask = null;
+      if (dvs.length) {
+        const G = softPlane(W, H, soft, g => { fillPolys(g, dvs, '#fff'); fillPolys(g, lits, '#000'); });
+        const c = newCanvas(G.w, G.h), g = c.getContext('2d'), img = g.createImageData(G.w, G.h);
+        for (let i = 0; i < G.v.length; i++) { const j = i * 4; img.data[j] = img.data[j + 1] = img.data[j + 2] = 255; img.data[j + 3] = G.v[i]; }
+        g.putImageData(img, 0, 0); Ly.grayMask = c;
+      }
     }
-    const grayOn = dvs.length && isAssetId(m.image);
-    if (grayOn) {  // darkvision: where heroes see only by darkvision, the map in black and white
-      const G = softPlane(W, H, soft, g => { fillPolys(g, dvs, '#fff'); fillPolys(g, lits, '#000'); });
-      canvases.mask = planeCanvas(G, [255, 255, 255], v => v);
+  } else { Ly.darkP = null; Ly.grayMask = null; showLayer(Ly.tint, false); }
+  // line of sight
+  let sk = '';
+  if (S) {
+    sk = JSON.stringify([dm, W, H, S, sightViewers(sm).map(v => [v.x, v.y, v.a || 0])]);
+    if (sk !== Ly.sk) Ly.sightP = softPlane(W, H, Math.max(1.5, (S.sq || 50) * 0.15), g => fillPolys(g, sightPolys(sm), '#fff'));
+  } else Ly.sightP = null;
+  // the shade: darkness over what no hero sees
+  if (dk !== Ly.dk || sk !== Ly.sk) {
+    const D = Ly.darkP, V = Ly.sightP, c = Ly.shade;
+    showLayer(c, !!(D || V));
+    if (D || V) {
+      fitCanvas(c, w, h);
+      const g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data, op = Ly.op || 0;
+      const sa = dm ? 0.5 : 1, sc = dm ? [13, 20, 36] : [0, 0, 0], Dv = D && D.v, Vv = V && V.v;
+      for (let i = 0, j = 0; i < w * h; i++, j += 4) {
+        const ad = Dv ? op * (255 - Dv[i]) / 255 : 0, as = Vv ? sa * (255 - Vv[i]) / 255 : 0, a = ad + as * (1 - ad);
+        if (a <= 0) continue;
+        const k = as * (1 - ad) / a; d[j] = sc[0] * k; d[j + 1] = sc[1] * k; d[j + 2] = sc[2] * k; d[j + 3] = a * 255;
+      }
+      g.putImageData(img, 0, 0);
     }
-    return { canvases, make: u => ({
-      html: imgTag(u.dark, W, H) + (u.tint ? imgTag(u.tint, W, H, ' style="mix-blend-mode:overlay"') : ''),
-      gray: !grayOn || !u.mask ? '' : `<defs>${grayUrl ? '' : `<filter id="dvgray-${id}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter>`}`
-        + `<mask id="dvmask-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">${imgTag(u.mask, W, H)}</mask></defs>`
-        + `<image href="${grayUrl || imgSrc(m.image)}" width="${W}" height="${H}" preserveAspectRatio="none"${grayUrl ? '' : ` filter="url(#dvgray-${id})"`} mask="url(#dvmask-${id})" pointer-events="none"/>` }) };
-  }, redraw, `<rect width="${W}" height="${H}" fill="#000" opacity="${op}" pointer-events="none"/>`);
+  }
+  Ly.dk = dk; Ly.sk = sk;
+  // the black-and-white map under the darkvision mask
+  const im = Ly.img;
+  if (!Ly.grayMask) { showLayer(Ly.gray, false); Ly.grayDone = ''; return; }
+  if (!im.complete || im.naturalWidth < 8) {  // the map's picture isn't in yet: paint once it is
+    showLayer(Ly.gray, false); Ly.grayDone = '';
+    if (!Ly.waitImg) { Ly.waitImg = true; im.addEventListener('load', () => { Ly.waitImg = false; if (Ly.args) paintLightNow(Ly); }, { once: true }); }
+    return;
+  }
+  const done = dk + '|' + im.currentSrc;
+  if (Ly.grayDone === done) return;
+  const gb = grayBase(Ly, im); if (!gb) { showLayer(Ly.gray, false); return; }
+  fitCanvas(Ly.gray, gb.width, gb.height);
+  const g = Ly.gray.getContext('2d');
+  g.globalCompositeOperation = 'copy'; g.drawImage(gb, 0, 0);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(Ly.grayMask, 0, 0, gb.width, gb.height);
+  g.globalCompositeOperation = 'source-over';
+  showLayer(Ly.gray, true); Ly.grayDone = done;
+}
+// A black-and-white copy of the map's picture (at most 3072 across), made once per picture.
+function grayBase(Ly, im) {
+  if (Ly.gb && Ly.gbSrc === im.currentSrc) return Ly.gb;
+  try {
+    const k = Math.min(1, 3072 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
+    const c = newCanvas(w, h), g = c.getContext('2d', { willReadFrequently: !canvasFilters() });
+    if (canvasFilters()) { g.filter = 'grayscale(1)'; g.drawImage(im, 0, 0, w, h); }
+    else {
+      g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h), p = d.data;
+      for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
+      g.putImageData(d, 0, 0);
+    }
+    Ly.gb = c; Ly.gbSrc = im.currentSrc; return c;
+  } catch { return null; }  // a picture the canvas may not read: no grey
 }
 // The GM's view of walls and lights while lighting is on (players never see these).
 // Walls (pink) and doors (orange; dashed when open) on the GM's screen: bold while editing them, faint otherwise.
@@ -3717,7 +3748,7 @@ function loadMapInto(v, imgEl, svgEl, m) {
     v.size(m.w || 1000, m.h || 1000); v.fit();
     imgEl.src = imgSrc(m.image);
   }
-  svgEl.setAttribute('viewBox', `0 0 ${m.w || 1000} ${m.h || 1000}`);
+  svgEl.parentElement.querySelectorAll(':scope > svg').forEach(el => el.setAttribute('viewBox', `0 0 ${m.w || 1000} ${m.h || 1000}`));
 }
 
 /* --- drawing the marks --- */
@@ -3786,50 +3817,25 @@ function inSight(m, pt) {
   const S = m.sight; if (!S) return true;
   return sightViewers(m).some(v => Math.hypot(pt.x - v.x, pt.y - v.y) <= S.r && inCone(v, pt, S.sq) && !wallBetween(S.walls || [], v, pt));
 }
-const sightCaches = {};
-function sightSvg(m, id, dm) {
-  const S = m.sight, C = sightCaches[id] || (sightCaches[id] = { key: '', want: '', html: '', urls: [] });
-  if (!S) { if (C.key || C.want) resetLayer(C); return ''; }
-  const vs = sightViewers(m), W = m.w || 1000, H = m.h || 1000;
-  const key = JSON.stringify([dm, W, H, S, vs.map(v => [v.x, v.y, v.a || 0])]);
-  // what no hero sees: black for players, a light shade for the GM
-  const a = dm ? 0.5 : 1, rgb = dm ? [13, 20, 36] : [0, 0, 0];
-  if (C.html && C.dims !== W + 'x' + H) resetLayer(C);
-  C.dims = W + 'x' + H;
-  return bakeLayer(C, key, () => {
-    const seen = [];
-    const half = SIGHT_HALF * Math.PI / 180, rel = a => ((a % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-    for (const v of vs) {
-      // the cone: rays within 67.5° either side of the facing, from the hero's centre, cut off by walls
-      const th = (v.a || 0) * Math.PI / 180 - Math.PI / 2, walls = S.walls || [];
-      const rays = litRays(walls, v.x, v.y, S.r).filter(q => Math.abs(rel(q.a - th)) <= half)
-        .concat([th - half, th + half].map(a => ({ a, r: rayHit(walls, v.x, v.y, a, S.r) })))
-        .sort((p, q) => rel(p.a - th) - rel(q.a - th));
-      const pts = [{ x: v.x, y: v.y }, ...rays.map(q => ({ x: v.x + Math.cos(q.a) * Math.min(q.r, S.r), y: v.y + Math.sin(q.a) * Math.min(q.r, S.r) }))];
-      seen.push(pts);
-      const r = (S.sq || 50) * 0.75, n = 24; seen.push(Array.from({ length: n }, (_, k) => ({ x: v.x + Math.cos(k / n * 2 * Math.PI) * r, y: v.y + Math.sin(k / n * 2 * Math.PI) * r })));
-    }
-    const P = softPlane(W, H, Math.max(1.5, (S.sq || 50) * 0.15), g => fillPolys(g, seen, '#fff'));
-    return { canvases: { sight: planeCanvas(P, rgb, v => a * (255 - v)) }, make: u => ({ html: imgTag(u.sight, W, H) }) };
-  }, lightRedraw[dm ? 'dm' : 'pv'], `<rect width="${W}" height="${H}" fill="rgb(${rgb})" opacity="${a}" pointer-events="none"/>`);
-}
-lightRedraw.pv = () => { const m = state.pvMapData; if (m && !$('#pvMap').hidden) $('#pvSvg').innerHTML = pvSvgHtml(m); };
-function pvSvgHtml(m) {
+const pvLight = { gray: $('#pvGrayC'), shade: $('#pvShadeC'), tint: $('#pvTintC'), img: $('#pvMapImg') };
+// The players' map drawing: grid and marks, then darkness and fog (they hide marks too), then measurements on top.
+function drawPvSvg(m) {
   const k = 1 / (pvViewer && pvViewer.s || 1), mine = state.me ? state.me.heroId : null;
   pvDrawnS = pvViewer ? pvViewer.s : 1;
   const others = (Array.isArray(m.pmeasures) ? m.pmeasures : []).filter(d => d && d.hero !== mine).map(d => measureDraw(cleanMeasure(d, d.who), k)).join('');
-  return dvGraySvg(m, false, 'pv') + gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false) + sightSvg(m, 'pv') + darkSvg(m, false, 'pv')  // darkness and fog on top: they hide marks too
-    + measureDraw(cleanMeasure(m.measure, ''), k) + others + measureDraw(pvMeasureData(m), k);
+  $('#pvSvg').innerHTML = gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false);
+  $('#pvSvgTop').innerHTML = measureDraw(cleanMeasure(m.measure, ''), k) + others + measureDraw(pvMeasureData(m), k);
+  paintLight(pvLight, m, false, m);
 }
 // Measurement labels and lines are sized for the screen: redraw them after zooming (once per frame at most).
 let pvDrawnS = 1, pvZoomT = 0;
 function pvZoomRedraw() {
   if (pvZoomT || !pvViewer || Math.abs(Math.log(pvViewer.s / pvDrawnS)) < 0.08) return;
-  pvZoomT = setTimeout(() => { pvZoomT = 0; const m = state.pvMapData; if (m && !$('#pvMap').hidden) $('#pvSvg').innerHTML = pvSvgHtml(m); }, 40);
+  pvZoomT = setTimeout(() => { pvZoomT = 0; const m = state.pvMapData; if (m && !$('#pvMap').hidden) drawPvSvg(m); }, 40);
 }
 function pvDrawMeasure() {
   const m = state.pvMapData; if (!m) return;
-  $('#pvSvg').innerHTML = pvSvgHtml(m);
+  drawPvSvg(m);
   const chip = $('#pvMeasureChip'), pt = LANG === 'pt';
   let txt = '';
   if (state.pvTool === 'ruler') txt = state.pvRuler && state.pvRuler.b ? `${rulerFeet(m.grid, state.pvRuler.a, state.pvRuler.b)} ${pt ? 'pés' : 'ft'}` : (pt ? 'Régua: arraste de um quadrado a outro.' : 'Ruler: drag from one square to another.');
@@ -3931,7 +3937,7 @@ function pvMoveTool() {
         const a = faceTo(d.t, pvViewer.toImage(e)); if (a === (d.t.a || 0)) return;
         d.t.a = a; d.moved = true;
         const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(d.t.id)}"] .tok-face`); if (el) el.style.transform = `rotate(${a}deg)`;
-        $('#pvSvg').innerHTML = pvSvgHtml(state.pvMapData);
+        drawPvSvg(state.pvMapData);
         return;
       }
       if (!d.moved && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 4) return;
@@ -3952,7 +3958,7 @@ function pvMoveTool() {
         .catch(() => { toast(LANG === 'pt' ? 'Não foi possível mover o token. Tente de novo.' : 'Couldn’t move the token. Try again.'); pvDrawToks(); });
       clearTimeout(pvMoveWait); pvMoveWait = setTimeout(pvDrawToks, 5000);
     },
-    cancel() { if (d) { const x = d; d = null; if (x.rot) { x.t.a = x.a0; pvDrawToks(); $('#pvSvg').innerHTML = pvSvgHtml(state.pvMapData); } else if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; } else pvDrawToks(); } }
+    cancel() { if (d) { const x = d; d = null; if (x.rot) { x.t.a = x.a0; pvDrawToks(); drawPvSvg(state.pvMapData); } else if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; } else pvDrawToks(); } }
   };
 }
 /* Website: the GM's app re-sends the map at least once a minute while it's live. A map that hasn't been re-sent for
