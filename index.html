@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-150713"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-150713"><\/script>')</script>
+<script src="site.js?b=20261214-183146"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-183146"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -420,6 +420,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .pv-prof input { width: 100%; min-height: 40px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
 /* players' character sheet: dice on the left, the sheet in the middle, conditions on the right */
 .pv-cs { --cs-in: var(--bg); }
+.cs-gmwarn { color: var(--bad); }
 #pvCsBody { min-height: 100%; }
 .cs-shell { display: grid; grid-template-columns: 270px minmax(0, 820px) 290px; gap: 24px; justify-content: center; align-items: start; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
 .cs-main { min-width: 0; padding-bottom: 40px; display: grid; gap: 12px; align-content: start; }
@@ -1596,7 +1597,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-150713';
+const APP_BUILD = '20261214-183146';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -1985,7 +1986,7 @@ function pvMyRolls() {
 }
 function pvMyHero() {
   const h = pvHeroRoster() || {}, pend = state.pvRollsPend, at = +h.rollsAt || 0;
-  const out = { name: h.name || (state.me && state.me.hero) || '', ac: h.ac || null, dv: +h.dv || 0, img: h.img || '', thumb: h.thumb || '', pic: '', tok: '', tokImg: h.tokImg || '',
+  const out = { name: h.name || (state.me && state.me.hero) || '', ac: h.ac || null, dv: +h.dv || 0, img: h.img || '', thumb: h.thumb || '', pic: undefined, tok: '', tokImg: h.tokImg || '',
     sheet: h.sheet && typeof h.sheet === 'object' ? cleanSheet(h.sheet) : csDefault(h) };
   if (pend && pend.hero === (state.me && state.me.heroId) && pend.at > at && pend.sheet) out.sheet = pend.sheet;
   if (pend && pend.prof && pend.hero === (state.me && state.me.heroId) && pend.at > at) {
@@ -2102,6 +2103,11 @@ const CS_CHK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stro
 const CS_SKULL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4c4.418 0 8 3.358 8 7.5c0 1.901 -.755 3.637 -2 4.96l0 2.54a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-2.54c-1.245 -1.322 -2 -3.058 -2 -4.96c0 -4.142 3.582 -7.5 8 -7.5z"/><path d="M10 17v3"/><path d="M14 17v3"/><path d="M9 11m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M15 11m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></svg>';
 const CS_D20 = '<svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path class="cs-d20f" d="M12 2.5l8.5 4.9v9.2L12 21.5l-8.5-4.9V7.4z"/><path d="M12 7.2l4.6 7.9H7.4z"/><path d="M12 2.5v4.7M3.5 7.4l3.9 7.7M20.5 7.4l-3.9 7.7M3.5 16.6l3.9-1.5M20.5 16.6l-3.9-1.5M12 21.5l-4.6-6.4M12 21.5l4.6-6.4M3.5 7.4L12 7.2l8.5.2"/></svg>';
 const csPt = () => LANG === 'pt';
+/* The GM's app shows this same sheet for a hero in its Heroes tab. While it does, csGm.on is set and the GM's code
+   gives the hero (hero, rolls) and takes the changes (edit), with its own extras (head, extra, pic, close). */
+const csGm = { on: false };
+const csHero = () => csGm.on ? csGm.hero() : pvMyHero();
+const csRolls = () => csGm.on ? csGm.rolls() : pvMyRolls();
 const csAbbr = a => csPt() ? { str: 'FOR', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' }[a] : a.toUpperCase();
 const csTr = s => typeof trStr === 'function' ? trStr(s) : s;
 const csLvl = s => s.cls.reduce((t, c) => t + c.l, 0);
@@ -2116,7 +2122,7 @@ function csDice(s) {
 }
 // a hero without a sheet yet: plain scores, their saving throws kept as bonuses
 function csDefault(h) { const s = cleanSheet({}); ABIL.forEach(a => { s.sb[a] = clampInt(h && h.saves ? h.saves[a] : 0, -20, 30); }); return s; }
-function csLive() { const p = state.pvRollsPend, at = +((pvHeroRoster() || {}).rollsAt) || 0; return p && state.me && p.hero === state.me.heroId && p.at > at ? p : null; }
+function csLive() { if (csGm.on) return null; const p = state.pvRollsPend, at = +((pvHeroRoster() || {}).rollsAt) || 0; return p && state.me && p.hero === state.me.heroId && p.at > at ? p : null; }
 function csSet(cur, path, v) {
   const ks = path.split('.'); let o = cur;
   for (let i = 0; i < ks.length - 1; i++) { o = o[ks[i]]; if (o == null) return; }
@@ -2124,6 +2130,11 @@ function csSet(cur, path, v) {
 }
 /* Change the sheet: fn edits {s: sheet, r: rolls, p: {name, ac, dv, pic?, tok?}}; it shows at once and is sent shortly. */
 function csEdit(fn, redraw = true) {
+  if (csGm.on) {
+    const h = csHero(), cur = { s: JSON.parse(JSON.stringify(h.sheet)), r: csRolls().map(x => ({ ...x })), p: { name: h.name, ac: h.ac || '', dv: h.dv || 0 } };
+    fn(cur); cur.s.hp = Math.max(0, Math.min(+cur.s.hpMax || 0, +cur.s.hp || 0));
+    csGm.edit(cur); if (redraw) renderPvCs(); return;
+  }
   if (!state.me) return;
   const h = pvMyHero(), live = csLive();
   const cur = { s: JSON.parse(JSON.stringify(h.sheet)), r: pvMyRolls().map(x => ({ ...x })), p: live && live.prof ? { ...live.prof } : { name: h.name, ac: h.ac || '', dv: h.dv || 0 } };
@@ -2186,7 +2197,7 @@ function csTopHtml(h, s, ed) {
     : `<div class="cs-id"><div class="cs-nmline"><span class="cs-nm no-tr">${esc(h.name || '?')}</span>${L ? `<span class="cs-lvl">${pt ? 'Nível' : 'Level'} ${L}</span>` : ''}</div>
       ${s.cls.length ? `<div class="cs-cls">${s.cls.map(c => `<span class="cs-cchip"><b><span>${c.c}</span> ${c.l}</b>${c.sub ? `<i class="no-tr">${esc(c.sub)}</i>` : ''}</span>`).join('')}</div>` : ''}
       ${s.species || s.bg ? `<div class="cs-idl no-tr">${[s.species, s.bg].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
-      <div class="cs-player no-tr">${esc(state.me.name)}</div></div>`;
+      ${csGm.on ? '' : `<div class="cs-player no-tr">${esc(state.me.name)}</div>`}</div>`;
   return `<div class="cs-top">${av}${id}${insp}</div>`
     + (ed ? `<div class="cs-box cs-grid cs-classes"><div class="cs-row cs-sb">${csLbl('Classes')}<span class="hint">${pt ? `Nível total ${L}` : `Total level ${L}`}</span></div>
       ${s.cls.map((c, i) => `<div class="cs-clrow"><select class="cs-in" data-f="s.cls.${i}.c" data-live="1" aria-label="Class">${Object.keys(CS_CLASSES).map(k => `<option value="${k}"${k === c.c ? ' selected' : ''}>${k}</option>`).join('')}</select>${csIn(`s.cls.${i}.l`, c.l, { int: 1, lo: 1, hi: 20, live: 1, aria: 'Level' })}${csIn(`s.cls.${i}.sub`, c.sub, { ph: 'Subclass', aria: 'Subclass', cls: 'cs-sub' })}<button type="button" class="icon-btn" data-cs="del" data-what="cls" data-i="${i}" aria-label="Remove">✕</button></div>`).join('')}
@@ -2281,9 +2292,9 @@ function csNotesPane(s, ed) {
 }
 function renderPvCs(force) {
   const sh = $('#pvCharSheet'); if (!sh || sh.hidden) return;
-  if (!state.me) { closePvCs(); return; }
-  const h = pvMyHero(), s = h.sheet, list = pvMyRolls(), ed = state.pvCsEdit, tab = state.pvCsTab;
-  const key = JSON.stringify([h.name, h.ac, h.dv, h.img, h.thumb, h.pic, h.tok, h.tokImg, s, list, ed, tab, state.pvMyLog.map(r => r.id), state.pvMode, state.pvPriv, pvCanShare(), state.pvCsHist, LANG, state.me.name]);
+  if (!state.me && !csGm.on) { closePvCs(); return; }
+  const h = csHero(), s = h.sheet, list = csRolls(), ed = state.pvCsEdit, tab = state.pvCsTab;
+  const key = JSON.stringify([h.name, h.ac, h.dv, h.img, h.thumb, h.pic, h.tok, h.tokImg, s, list, ed, tab, state.pvMyLog.map(r => r.id), state.pvMode, state.pvPriv, pvCanShare(), state.pvCsHist, LANG, state.me ? state.me.name : '', csGm.on && csGm.key()]);
   if (key === csKey && !force) { csSync(); return; }
   csKey = key;
   const body = $('#pvCsBody'), a = document.activeElement;
@@ -2294,9 +2305,9 @@ function renderPvCs(force) {
   const pane = { sk: () => csSkillsPane(s, ed), ac: () => csActionsPane(list, ed), ft: () => csFeatsPane(s, ed), rs: () => csResPane(s, ed), iv: () => csInvPane(s, ed), nt: () => csNotesPane(s, ed) }[tab] || (() => '');
   body.innerHTML = `<div class="cs-shell">${csDiceHtml()}
     <div class="cs-main">
-      <div class="cs-head"><button type="button" class="btn ghost" data-act="pv-cs-close">Close</button><h2>Character sheet</h2><span class="hint" id="csSync"${csLive() ? '' : ' hidden'}>Saving through the GM’s app…</span>
+      <div class="cs-head"><button type="button" class="btn ghost" data-act="pv-cs-close">Close</button><h2>Character sheet</h2><span class="hint" id="csSync"${csLive() ? '' : ' hidden'}>Saving through the GM’s app…</span>${csGm.on ? csGm.head() : ''}
         <label class="cs-sw" title="Turn editing on to change the sheet"><input type="checkbox" data-cs="edit"${ed ? ' checked' : ''}><i></i><b>Edit</b></label></div>
-      ${csTopHtml(h, s, ed)}${csStatsHtml(h, s, ed)}${csHpHtml(s, ed)}${csAbilHtml(s, ed)}
+      ${csTopHtml(h, s, ed)}${csGm.on ? csGm.extra() : ''}${csStatsHtml(h, s, ed)}${csHpHtml(s, ed)}${csAbilHtml(s, ed)}
       <div class="seg cs-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-cs="tab" data-t="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
       ${pane()}
     </div>
@@ -2307,10 +2318,11 @@ function renderPvCs(force) {
     if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(keep.s, keep.e); } catch {} }
   }
 }
-function openPvCs(edit) { if (!state.me) return; $('#pvCharSheet').hidden = false; if (edit) state.pvCsEdit = true; renderPvCs(true); }
+function openPvCs(edit) { if (!state.me && !csGm.on) return; $('#pvCharSheet').hidden = false; if (edit) state.pvCsEdit = true; renderPvCs(true); }
 function closePvCs() {
   const sh = $('#pvCharSheet'); if (!sh || sh.hidden) return;
   sh.hidden = true; state.pvCsEdit = false; csKey = '';
+  if (csGm.on) csGm.close();
   const d = $('#csPicDlg'); if (d && d.open) d.close();
   csLeaveDied(true);
   if (state.pvRollsEdit) { state.pvRollsEdit = false; renderPvDice(true); }
@@ -2335,9 +2347,9 @@ function csClick(e) {
     case 'hclear': state.pvMyLog = []; pvDiceRedraw(true); return;
     case 'reroll': { const r = state.pvMyLog[i]; if (r && r.x) pvRoll(r.x, r.label, r.src); return; }
     case 'roll': pvRoll(t.dataset.x, t.dataset.l, 'cs'); return;
-    case 'pic': if (state.pvCsEdit) csOpenPic(); return;
+    case 'pic': if (state.pvCsEdit) { if (csGm.on) csGm.pic(); else csOpenPic(); } return;
     case 'insp': {
-      const on = !pvMyHero().sheet.insp;
+      const on = !csHero().sheet.insp;
       csEdit(c => { c.s.insp = on; });
       if (on) csSparkle(); return;
     }
@@ -2359,7 +2371,7 @@ function csClick(e) {
         else if (kind === 'trk') { const x = s.trk[+ii]; if (x) x.on = next(x.on); }
         else if (kind === 'slot') { const x = s.slots[+ii]; if (x) x.on = next(x.on); }
       });
-      if (died) csDied();
+      if (died && !csGm.on) csDied();
       return;
     }
     case 'sp': csEdit(c => { c.s.sp[t.dataset.a] = !c.s.sp[t.dataset.a]; }); return;
@@ -2577,7 +2589,7 @@ function pvDiceAction(act, t) {
     case 'pv-pool-clear': state.pvPool = { d: {}, k: 0 }; break;
     case 'pv-pool-roll': { const x = pvPoolText(); if (x) { pvRoll(x, x.replace(/\s/g, ''), 'pool'); state.pvPool = { d: {}, k: 0 }; } break; }
     case 'pv-myroll': {
-      const r = pvMyRolls()[+t.dataset.i]; if (!r) return;
+      const r = csRolls()[+t.dataset.i]; if (!r) return;
       const part = t.dataset.part;
       if (part === 'hit') pvRoll('1d20' + (r.hit < 0 ? '' : '+') + r.hit, `${r.name} · ${pt ? 'acerto' : 'to hit'}`, r.id + ':hit');
       else if (part === 'abil') pvRoll('1d20' + (r.mod < 0 ? '' : '+') + r.mod, r.name, r.id + ':abil');
@@ -2589,7 +2601,7 @@ function pvDiceAction(act, t) {
     }
     case 'pv-save': {
       const a = ABIL.includes(t.dataset.save) ? t.dataset.save : null; if (!a) return;
-      const m = csSave(pvMyHero().sheet, a), ab = pt ? { str: 'FOR', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' }[a] : a.toUpperCase();
+      const m = csSave(csHero().sheet, a), ab = pt ? { str: 'FOR', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' }[a] : a.toUpperCase();
       pvRoll('1d20' + (m < 0 ? '' : '+') + m, pt ? `Resistência de ${ab}` : `${ab} save`, 'save:' + a);
       return;
     }
@@ -2756,7 +2768,7 @@ document.addEventListener('click', async ev => {
   if (t.dataset.lang && t.closest('.lang-seg')) { setLang(t.dataset.lang); return; }
   if (t.dataset.hgroup) { state.heroGroup = t.dataset.hgroup; ls.set('pb-hgroup', state.heroGroup); renderHeroes(); return; }
   if (t.dataset.heroedit) { openHeroDlg(state.heroes.find(h => h.id === t.dataset.heroedit)); return; }
-  if (t.dataset.herogrp && state.heroEd) { const g = t.dataset.herogrp, ids = state.heroEd.groupIds; state.heroEd.groupIds = ids.includes(g) ? ids.filter(x => x !== g) : [...ids, g]; renderHeroDlg(); return; }
+  if (t.dataset.herogrp && state.heroEd) { const g = t.dataset.herogrp, ids = state.heroEd.groupIds; state.heroEd.groupIds = ids.includes(g) ? ids.filter(x => x !== g) : [...ids, g]; heroQueueSave(); renderPvCs(); return; }
   if (t.dataset.hgcolor && state.hgEd) { state.hgEd.color = t.dataset.hgcolor; $('#hgColors').innerHTML = colorSwatches(state.hgEd.color, 'data-hgcolor'); return; }
   if (t.dataset.tokedit) { openTokDlg(tokLib(t.dataset.tokedit)); return; }
   if (t.dataset.tokpick) { placeToken(t.dataset.tokpick); return; }
@@ -2912,10 +2924,9 @@ document.addEventListener('click', async ev => {
     case 'tok-pick-close': $('#tokPickSheet').hidden = true; break;
     case 'tok-remove': { const id = state.selTok; state.selTok = null; changeTokens(list => list.filter(x => x.id !== id)); break; }
     case 'hero-new': openHeroDlg(null); break;
-    case 'hero-cancel': cancelHero(); break;
     case 'hero-delete': deleteHero(); break;
     case 'hero-paste': pasteHeroPic(); break;
-    case 'hero-pic-remove': if (state.heroEd) { state.heroEd.image = ''; state.heroEd.thumb = ''; renderHeroDlg(); } break;
+    case 'hero-pic-remove': if (state.heroEd) { state.heroEd.image = ''; state.heroEd.thumb = ''; renderHeroDlg(); heroQueueSave(); renderPvCs(); } break;
     case 'hg-new': openHgDlg(null); break;
     case 'hg-edit': openHgDlg(state.groups.find(g => g.id === state.heroGroup)); break;
     case 'hg-cancel': state.hgEd = null; $('#hgSheet').hidden = true; break;
@@ -3075,6 +3086,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const shown = sel => { const el = $(sel); return !!el && !el.hidden; };  // the players' page has no GM sheets
   if (shown('#lightbox')) $('#lightbox').hidden = true;
+  else if (shown('#heroSheet')) $('#heroSheet').hidden = true;
   else if (shown('#pvCharSheet')) closePvCs();
   else if (shown('#setSheet')) $('#setSheet').hidden = true;
   else if (shown('#leave')) $('#leave').hidden = true;
@@ -4482,7 +4494,7 @@ const PT = {
   "e.g. Curse of Strahd party": "ex.: grupo de Curse of Strahd", "Group colour": "Cor do grupo", "Delete group": "Excluir grupo", "Group saved": "Grupo salvo", "Hero saved": "Herói salvo",
   "Make tokens in the Tokens tab, or pick Generic token. When this hero joins a fight, the token is linked to them there.": "Crie tokens na aba Tokens ou escolha Token genérico. Quando este herói entra num combate, o token é vinculado a ele lá.",
   "Generic token": "Token genérico", "Generic token (hero’s initial)": "Token genérico (inicial do herói)",
-  "A plain token with the hero’s initial. It’s added to the Tokens tab when you save.": "Um token simples com a inicial do herói. Ele entra na aba Tokens quando você salva.",
+  "A plain token with the hero’s initial. It’s added to the Tokens tab when you tap Done.": "Um token simples com a inicial do herói. Ele entra na aba Tokens quando você toca em Pronto.",
   "Give the hero a name.": "Dê um nome ao herói.", "Give the group a name.": "Dê um nome ao grupo.", "No AC": "Sem CA", "No heroes here.": "Nenhum herói aqui.", "No heroes yet": "Nenhum herói ainda",
   "Not connected, so the hero can’t be saved right now.": "Desconectado, então o herói não pode ser salvo agora.", "Not connected, so the group can’t be saved right now.": "Desconectado, então o grupo não pode ser salvo agora.",
   "Thursday party": "Grupo de quinta", "Players": "Jogadores", "No groups yet": "Nenhum grupo ainda",
@@ -4537,7 +4549,7 @@ const PT = {
   "Own image": "Imagem própria",
   "Map token": "Token do mapa",
   "Character picture": "Imagem do personagem",
-  "Picture and token": "Imagem e token",
+  "Picture and token": "Imagem e token", "Give the hero a name to save them.": "Dê um nome ao herói para salvá-lo.", "Not connected, so the token can’t be made right now.": "Sem conexão, então o token não pode ser criado agora.",
   "Token image": "Imagem do token",
   "You died": "Você morreu",
   "Tap anywhere to continue": "Toque em qualquer lugar para continuar",
