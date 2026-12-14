@@ -231,6 +231,8 @@
     seatSeen: (code, heroId) => fs.doc(`play/${code}/seats/${heroId}`).update({ seen: Date.now() }),
     // a player's token move on their turn; the GM's app checks it and moves the token
     seatMove: (code, heroId, move) => fs.doc(`play/${code}/seats/${heroId}`).update({ move, seen: Date.now() }),
+    // a player opening or closing a door on their turn; the GM's app checks it (next to it, not locked) and does it
+    seatDoor: (code, heroId, door) => fs.doc(`play/${code}/seats/${heroId}`).update({ door, seen: Date.now() }),
     // a player's ruler or area, when they choose "Everyone sees my measurements" (null clears it)
     seatMeasure: (code, heroId, measure) => fs.doc(`play/${code}/seats/${heroId}`).update({ measure, seen: Date.now() }),
     // a player's latest dice rolls (the GM's app shows them and passes the public ones to everyone)

@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-205041"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-205041"><\/script>')</script>
+<script src="site.js?b=20261214-230226"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-230226"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1653,7 +1653,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-205041';
+const APP_BUILD = '20261214-230226';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -3471,14 +3471,15 @@ function cleanLight(L) {
   return { on: !!L.on, level: L.level === 'dim' ? 'dim' : 'dark', lights };
 }
 /* Walls: their own layer (map.walls), used by darkness (light stops at them) and by sight (heroes can't see through them).
-   map.walls = {w: [x1, y1, x2, y2, …] wall segments, d: [{id, x1, y1, x2, y2, o}] doors (o = open: lets light and sight through)}.
+   map.walls = {w: [x1, y1, x2, y2, …] wall segments, d: [{id, x1, y1, x2, y2, o, l}] doors (o = open: lets light and sight through;
+   l = locked: players can't open or close it, the GM still can).
    Old maps kept their walls in map.light.walls: those are carried over. */
 function cleanWalls(W, L) {
   const n = v => Number.isFinite(+v) ? Math.round(+v) : 0;
   const src = W && typeof W === 'object' ? W : { w: L && Array.isArray(L.walls) ? L.walls : [] };
   const w = (Array.isArray(src.w) ? src.w : []).slice(0, 8000).map(n); w.length -= w.length % 4;
   const d = (Array.isArray(src.d) ? src.d : []).filter(x => x && typeof x.id === 'string').slice(0, 400)
-    .map(x => ({ id: x.id.slice(0, 16), x1: n(x.x1), y1: n(x.y1), x2: n(x.x2), y2: n(x.y2), o: !!x.o }));
+    .map(x => ({ id: x.id.slice(0, 16), x1: n(x.x1), y1: n(x.y1), x2: n(x.x2), y2: n(x.y2), o: !!x.o, ...(x.l ? { l: true } : {}) }));
   return { w, d };
 }
 const wallsOf = m => m.walls || { w: [], d: [] };
@@ -3921,13 +3922,52 @@ function inSight(m, pt) {
   const S = m.sight; if (!S) return true;
   return sightViewers(m).some(v => Math.hypot(pt.x - v.x, pt.y - v.y) <= S.r && inCone(v, pt, S.sq) && !wallBetween(S.walls || [], v, pt));
 }
+// How far a point is from a door (a line from x1, y1 to x2, y2).
+function segDist(p, d) {
+  const ex = d.x2 - d.x1, ey = d.y2 - d.y1, l = ex * ex + ey * ey;
+  const t = l ? Math.max(0, Math.min(1, ((p.x - d.x1) * ex + (p.y - d.y1) * ey) / l)) : 0;
+  return Math.hypot(p.x - (d.x1 + t * ex), p.y - (d.y1 + t * ey));
+}
+// Doors on the players' map (under the darkness, so only the ones they can see show): brown, dashed when open.
+function pvDoorsSvg(m, k) {
+  return (m.doors || []).map(x => {
+    const mx = (x.x1 + x.x2) / 2, my = (x.y1 + x.y2) / 2;
+    return `<line x1="${x.x1}" y1="${x.y1}" x2="${x.x2}" y2="${x.y2}" stroke="#000" stroke-width="${7 * k}" stroke-linecap="round" opacity="0.75"/>`
+      + `<line x1="${x.x1}" y1="${x.y1}" x2="${x.x2}" y2="${x.y2}" stroke="#c98a4b" stroke-width="${4 * k}" stroke-linecap="round"${x.o ? ` stroke-dasharray="${5 * k} ${6 * k}"` : ''}/>`
+      + `<circle cx="${mx}" cy="${my}" r="${6 * k}" fill="${x.o ? '#1d1d1d' : '#c98a4b'}" stroke="#c98a4b" stroke-width="${2 * k}"/>`;
+  }).join('');
+}
+// The door a player tapped: the nearest one they can see, within a few pixels on screen.
+function pvDoorAt(m, pt, s) {
+  let best = null, bd = 14 / s;
+  for (const x of m.doors || []) {
+    const d = segDist(pt, x), mid = { x: (x.x1 + x.x2) / 2, y: (x.y1 + x.y2) / 2 };
+    if (d < bd && inSight(m, mid) && !pvDarkHides(m, mid)) { bd = d; best = x; }
+  }
+  return best;
+}
+let pvDoorWait = null;
+function pvTapDoor(m, dr) {
+  const pt = LANG === 'pt';
+  if (!(SITE && SITE.seatDoor && state.role === 'player' && !state.previewPlayer && state.me)) return;
+  if (!state.pvMyTurn) { toast(pt ? 'Você pode abrir e fechar portas no seu turno.' : 'You can open and close doors on your turn.'); return; }
+  const me = (m.tokens || []).find(t => t.link && t.link === state.pvTurnId);
+  const sq = (m.grid && m.grid.s) || (m.sight && m.sight.sq) || (me ? me.s : 0);
+  if (!me || segDist(me, dr) > me.s / 2 + sq) { toast(pt ? 'Seu token precisa estar ao lado da porta.' : 'Your token needs to be next to the door.'); return; }
+  if (dr.l) { toast(pt ? 'Está trancada.' : 'It’s locked.'); return; }
+  SITE.seatDoor(SITE.linkCode(), state.me.heroId, { door: dr.id, turn: state.pvTurnId, at: Date.now() })
+    .catch(() => toast(pt ? 'Não foi possível mexer na porta. Tente de novo.' : 'Couldn’t use the door. Try again.'));
+  // the GM's app opens it and sends the map again; if nothing changes, say so
+  const was = dr.o; clearTimeout(pvDoorWait);
+  pvDoorWait = setTimeout(() => { const now = ((state.pvMapData || {}).doors || []).find(x => x.id === dr.id); if (now && now.o === was) toast(pt ? 'A porta não se mexeu.' : 'The door didn’t move.'); }, 6000);
+}
 const pvLight = { gray: $('#pvGrayC'), shade: $('#pvShadeC'), tint: $('#pvTintC'), img: $('#pvMapImg') };
 // The players' map drawing: grid and marks, then darkness and fog (they hide marks too), then measurements on top.
 function drawPvSvg(m) {
   const k = 1 / (pvViewer && pvViewer.s || 1), mine = state.me ? state.me.heroId : null;
   pvDrawnS = pvViewer ? pvViewer.s : 1;
   const others = (Array.isArray(m.pmeasures) ? m.pmeasures : []).filter(d => d && d.hero !== mine).map(d => measureDraw(cleanMeasure(d, d.who), k)).join('');
-  $('#pvSvg').innerHTML = gridSvg(m, 'pv') + marksSvg(m, m.marks || [], false);
+  $('#pvSvg').innerHTML = gridSvg(m, 'pv') + pvDoorsSvg(m, k) + marksSvg(m, m.marks || [], false);
   $('#pvSvgTop').innerHTML = measureDraw(cleanMeasure(m.measure, ''), k) + others + measureDraw(pvMeasureData(m), k);
   paintLight(pvLight, m, false, m);
 }
@@ -4122,6 +4162,8 @@ function renderPvTab() {
       // A token under the tap: show its name.
       const tk = (cur.tokens || []).slice().reverse().find(t => Math.hypot(pt.x - t.x, pt.y - t.y) <= t.s / 2);
       if (tk) { $('#pvPinNote').hidden = true; pvViewer.showTip(tk.x, tk.y - tk.s / 2, tk.name); return; }
+      const dr = pvDoorAt(cur, pt, pvViewer.s);  // a door: open or close it (on their turn)
+      if (dr) { $('#pvPinNote').hidden = true; pvViewer.hideTip(); pvTapDoor(cur, dr); return; }
       $('#pvPinKicker').textContent = 'Pin';
       const hit = !inSight(cur, pt) ? null : hitMark(cur, cur.marks || [], pt, pvViewer.s);  // nothing out of sight can be tapped
       const panel = $('#pvPinNote');
@@ -4501,6 +4543,7 @@ const PT = {
 "Darkness and lights": "Escuridão e luzes",
   "Walls and doors: they block light and sight": "Paredes e portas: bloqueiam luz e visão", "Walls tool": "Ferramenta de paredes", "Wall ▬": "Parede ▬", "Door ▯": "Porta ▯",
   "Tap both ends of a door. Tap a door to open or close it (with Move too)": "Toque nas duas pontas de uma porta. Toque numa porta para abrir ou fechar (com Mover também)",
+  "Lock 🔒": "Trancar 🔒", "Tap a door to lock or unlock it. Players can’t open or close a locked door": "Toque numa porta para trancar ou destrancar. Os jogadores não abrem nem fecham uma porta trancada",
   "Remove every wall and door on this map": "Remover todas as paredes e portas deste mapa",
   "Walls and closed doors block light (Light tab) and sight (Sight tab).": "Paredes e portas fechadas bloqueiam a luz (aba Luz) e a visão (aba Visão).",
   "Now tap the other end of the door. Tap a door to open or close it.": "Agora toque na outra ponta da porta. Toque numa porta para abrir ou fechar.", "Line of sight: on": "Linha de visão: ligada", "Line of sight: off": "Linha de visão: desligada",
