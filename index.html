@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-125251"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-125251"><\/script>')</script>
+<script src="site.js?b=20261214-143650"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-143650"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -412,30 +412,237 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .pv-me b { color: var(--mine); }
 .pv-me-hero { font: inherit; font-weight: 700; color: var(--mine); background: none; border: 0; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .pv-me-hero:hover { background: var(--surface); text-decoration-style: solid; }
-/* players' character sheet */
-.pv-cs .sheet-in { max-width: 560px; display: flex; flex-direction: column; min-height: 100%; padding-bottom: 0; }
-#pvCsBody { flex: 1; display: flex; flex-direction: column; gap: 14px; }
-.pv-cs-top { display: flex; align-items: center; gap: 14px; }
-.pv-cs-top[hidden] { display: none; }
-.pv-cs-top .avatar.big { width: 72px; height: 72px; font-size: 1.6rem; flex: none; }
-.pv-cs-id { min-width: 0; display: grid; gap: 4px; }
-.pv-cs-id > b { font-family: var(--display); font-weight: 400; font-size: 1.5rem; color: var(--mine); overflow-wrap: anywhere; line-height: 1.1; }
-.pv-cs-player { font-size: .85rem; color: var(--muted); }
-.pv-cs-facts { display: flex; flex-wrap: wrap; gap: 6px; }
-.pv-cs-facts span { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: .85rem; }
-.pv-cs-facts b { color: var(--muted); font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; margin-right: 4px; }
-.pv-cs-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.pv-cs-bar .pv-dice-modes { flex: 1 1 260px; }
-.pv-cs-mine { display: grid; gap: 10px; }
 .pv-prof { display: grid; gap: 10px; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 .pv-prof-pic { display: flex; align-items: center; gap: 12px; }
 .pv-prof-pic .avatar.big { width: 72px; height: 72px; font-size: 1.6rem; flex: none; }
 .pv-prof-pic-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .pv-prof-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pv-prof input { width: 100%; min-height: 40px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
-.pv-cs-res { position: sticky; bottom: 0; margin: auto -16px 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--surface); }
-.pv-cs-res .hint { margin: 0; }
-.pv-cs-res .pv-res-log { max-height: 6.5em; overflow-y: auto; }
+/* players' character sheet: dice on the left, the sheet in the middle, conditions on the right */
+.pv-cs { --cs-in: var(--bg); }
+#pvCsBody { min-height: 100%; }
+.cs-shell { display: grid; grid-template-columns: 270px minmax(0, 820px) 290px; gap: 24px; justify-content: center; align-items: start; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+.cs-main { min-width: 0; padding-bottom: 40px; display: grid; gap: 12px; align-content: start; }
+.cs-side { position: sticky; top: 0; max-height: 100vh; max-height: 100dvh; overflow: auto; display: grid; gap: 10px; align-content: start; padding: 14px 12px 16px 2px; scrollbar-width: thin; scrollbar-gutter: stable; }
+.cs-head { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cs-head h2 { flex: 1; min-width: 0; font-family: var(--display); font-weight: 400; font-size: 1.4rem; color: var(--accent); }
+.cs-head .hint { margin: 0; font-size: .8rem; }
+.cs-sw { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: .9rem; color: var(--muted); user-select: none; }
+.cs-sw input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.cs-sw i { width: 40px; height: 22px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; }
+.cs-sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); transition: left .15s; }
+.cs-sw input:checked + i { background: var(--accent); } .cs-sw input:checked + i::after { left: 21px; } .cs-sw input:checked ~ b { color: var(--accent); }
+.cs-sw input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pv-cs.cs-editing .cs-main { box-shadow: inset 0 3px 0 var(--accent); }
+.cs-box { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 10px 12px; min-width: 0; }
+.cs-lbl { display: block; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cs-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .cs-sb { justify-content: space-between; } .cs-end { justify-content: flex-end; }
+.cs-fill { flex: 1; }
+.cs-grid { display: grid; gap: 8px; } .cs-list { display: grid; gap: 10px; }
+.cs-f { display: grid; gap: 3px; min-width: 0; }
+.cs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cs-in { width: 100%; min-height: 36px; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--cs-in); color: var(--ink); font: inherit; }
+.cs-in:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.cs-in.bad { border-color: var(--bad); }
+textarea.cs-in { min-height: 96px; resize: vertical; line-height: 1.4; }
+.cs-txt { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .95rem; line-height: 1.45; }
+/* identity */
+.cs-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding-top: 4px; }
+.cs-av { position: relative; padding: 0; border: 0; background: none; border-radius: 50%; cursor: default; }
+.pv-cs.cs-editing .cs-av { cursor: pointer; }
+.cs-av .avatar.big { width: 76px; height: 76px; font-size: 1.8rem; }
+.cs-av small { position: absolute; bottom: -4px; right: -4px; font-size: .7rem; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; color: var(--ink); }
+.cs-tokb { position: absolute; left: -6px; bottom: -6px; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--side-pc); overflow: hidden; background: var(--bg); }
+.cs-tokb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cs-id { display: grid; gap: 5px; min-width: 0; }
+.cs-nmline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.cs-nm { font-family: var(--display); font-size: 1.7rem; line-height: 1.1; color: var(--mine); overflow-wrap: anywhere; }
+.cs-lvl { flex: none; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line); font-size: .78rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.cs-cls { display: flex; flex-wrap: wrap; gap: 6px; }
+.cs-cchip { display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: .9rem; }
+.cs-cchip i { font-style: normal; color: var(--muted); font-size: .8rem; }
+.cs-idl, .cs-player { font-size: .9rem; color: var(--muted); } .cs-player { font-size: .8rem; }
+.cs-nmin { font-family: var(--display); font-size: 1.25rem; color: var(--mine); }
+.cs-clrow { display: grid; grid-template-columns: minmax(0, 1.1fr) 72px minmax(0, 1.4fr) 34px; gap: 6px; align-items: center; }
+.cs-insp { position: relative; display: grid; justify-items: center; gap: 4px; padding: 4px 6px; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 12px; align-self: start; }
+.cs-insp:hover { color: var(--ink); }
+.cs-insp .ic { position: relative; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); overflow: hidden; transition: color .2s, border-color .2s, background .2s; }
+.cs-insp .lb { font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.cs-insp .cs-d20f { fill: transparent; transition: fill .25s; }
+.cs-insp.on { color: var(--mine); }
+.cs-insp.on .ic { border-color: var(--mine); background: color-mix(in srgb, var(--mine) 9%, transparent); animation: cs-glow 2.4s ease-in-out infinite; }
+.cs-insp.on .cs-d20f { fill: color-mix(in srgb, var(--mine) 22%, transparent); }
+.cs-insp.on .ic::after { content: ""; position: absolute; inset: -40%; background: linear-gradient(115deg, transparent 40%, #fff7 50%, transparent 60%); transform: translateX(-100%); animation: cs-shine 3s ease-in-out infinite; pointer-events: none; }
+.cs-insp.pop .ic { animation: cs-pop .45s ease-out, cs-glow 2.4s ease-in-out .45s infinite; }
+@keyframes cs-glow { 0%, 100% { box-shadow: 0 0 6px color-mix(in srgb, var(--mine) 35%, transparent); } 50% { box-shadow: 0 0 18px color-mix(in srgb, var(--mine) 65%, transparent), 0 0 34px color-mix(in srgb, var(--mine) 25%, transparent); } }
+@keyframes cs-shine { 0%, 55% { transform: translateX(-100%); } 85%, 100% { transform: translateX(100%); } }
+@keyframes cs-pop { 0% { transform: scale(.8) rotate(-20deg); } 60% { transform: scale(1.18) rotate(8deg); } 100% { transform: none; } }
+.cs-spark { position: absolute; left: 50%; top: 31px; width: 10px; height: 10px; margin: -5px 0 0 -5px; pointer-events: none; color: var(--mine); animation: cs-spark .8s ease-out forwards; }
+.cs-spark::before { content: ""; position: absolute; inset: 0; background: currentColor; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+@keyframes cs-spark { 0% { transform: translate(0, 0) scale(.3); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(180deg); opacity: 0; } }
+/* stats, hit points, abilities */
+.cs-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.cs-stat { text-align: center; padding: 8px 4px; font: inherit; color: inherit; }
+button.cs-stat { cursor: pointer; } button.cs-stat:hover, button.cs-sk:hover { border-color: var(--muted); }
+.cs-stat b { display: block; font-size: 1.5rem; line-height: 1.25; }
+.cs-big { text-align: center; font-size: 1.2rem; font-weight: 700; padding: 2px 4px; min-height: 34px; }
+.cs-hpgrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; }
+.cs-hp { display: grid; gap: 8px; } .cs-hp.down { border-color: var(--bad); } .cs-hp.down .cs-ds .cs-lbl { color: var(--bad); }
+.cs-hpmain { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px; align-items: end; }
+.cs-hpv { display: flex; align-items: baseline; gap: 6px; color: var(--muted); }
+.cs-hpv b { font-size: 2.2rem; line-height: 1; color: var(--ink); }
+.cs-hpin { width: 64px; min-height: 32px; text-align: center; }
+.cs-thp .cs-in { width: 58px; min-height: 32px; text-align: center; }
+.cs-hpctl { display: flex; gap: 6px; justify-content: flex-end; } .cs-hpctl .cs-in { width: 66px; min-height: 34px; }
+.cs-bar { height: 8px; border-radius: 4px; background: var(--bg); overflow: hidden; } .cs-bar i { display: block; height: 100%; transition: width .2s; }
+.cs-ds { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.cs-dsg { display: inline-flex; align-items: center; gap: 6px; } .cs-dsg b { display: flex; }
+.cs-pips { display: inline-flex; flex-wrap: wrap; gap: 5px; }
+.cs-pip { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 2px solid var(--muted); background: transparent; cursor: pointer; flex: none; }
+.cs-pip.on { background: var(--mine); border-color: var(--mine); }
+.cs-pip.good.on { background: var(--good); border-color: var(--good); } .cs-pip.bad.on { background: var(--bad); border-color: var(--bad); }
+.cs-pip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cs-pr { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 22px; }
+.cs-pr > b { font-family: var(--mono); font-size: .85rem; color: var(--muted); }
+.cs-pr.spent .cs-pip { position: relative; }
+.cs-pr.spent .cs-pip::after { content: ""; position: absolute; top: 50%; left: -7px; right: -7px; height: 2px; margin-top: -1px; background: var(--muted); border-radius: 1px; }
+.cs-pr.spent .cs-pip:first-child::after { left: -6px; } .cs-pr.spent .cs-pip:last-child::after { right: -6px; }
+.cs-pr.spent > b { opacity: .55; }
+.cs-max { width: 56px; min-height: 28px; padding: 2px 6px; text-align: center; }
+.cs-abil { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.cs-ab { position: relative; text-align: center; padding: 8px 4px 6px; display: grid; justify-items: center; gap: 2px; }
+.cs-ab b { font-size: 1.6rem; line-height: 1.15; }
+.cs-ab .cs-sc { font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; }
+.cs-ab .cs-in { width: 54px; min-height: 26px; padding: 0 4px; text-align: center; font-size: .9rem; }
+.cs-abr { position: absolute; inset: 0; border: 0; background: none; border-radius: 10px; cursor: pointer; }
+.cs-abr:hover { box-shadow: inset 0 0 0 1px var(--muted); }
+/* tabs and panes */
+.cs-tabs { display: flex; overflow-x: auto; scrollbar-width: none; }
+.cs-tabs button { flex: 1 0 auto; }
+.cs-skp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 10px; align-items: start; }
+.cs-skp .cs-lbl { margin-bottom: 4px; }
+.cs-sk { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; break-inside: avoid; }
+button.cs-sk { cursor: pointer; } button.cs-sk:hover { background: var(--bg); }
+.cs-sk .a { font-size: .7rem; color: var(--muted); }
+.cs-sk .v { margin-left: auto; font-weight: 700; min-width: 30px; text-align: right; }
+.cs-sbonus { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: .72rem; color: var(--muted); }
+.cs-sbonus .cs-in { width: 54px; min-height: 26px; padding: 0 4px; text-align: center; }
+.cs-sbonus + .v { margin-left: 6px; }
+.cs-dot { width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 2px solid var(--muted); background: transparent; flex: none; }
+button.cs-dot { cursor: pointer; }
+.cs-dot.p { background: var(--muted); } .cs-dot.e { background: var(--mine); border-color: var(--mine); }
+.cs-pp { display: block; font-size: 1.5rem; margin-top: 2px; }
+.cs-cols { columns: 2; column-gap: 12px; }
+.cs-card { display: grid; gap: 6px; }
+.cs-btns { display: flex; gap: 6px; flex-wrap: wrap; } .cs-btns .btn { flex: 1 1 auto; }
+.cs-btns .btn span { color: var(--muted); font-weight: 600; }
+.cs-acted { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) 72px minmax(0, 1fr) 34px; gap: 6px; align-items: end; }
+.cs-acted.abil { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) 72px 34px; }
+.cs-feat { display: grid; gap: 4px; }
+.cs-srcb { font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.cs-feated { display: grid; grid-template-columns: minmax(0, 1fr) 180px 34px; gap: 6px; }
+.cs-feated textarea { grid-column: 1 / -1; }
+.cs-trk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; }
+.cs-trked { display: grid; grid-template-columns: minmax(0, 1fr) 180px 34px; gap: 6px; }
+.pv-cs.cs-editing .cs-trk { grid-template-columns: 1fr; }
+.cs-coins { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.cs-coin { text-align: center; padding: 6px 4px; } .cs-coin b { display: block; font-size: 1.3rem; }
+.cs-items { padding: 0; }
+.cs-items > .hint { padding: 12px; margin: 0; }
+.cs-itm { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 12px; }
+.cs-itm + .cs-itm { border-top: 1px solid var(--line); }
+.cs-qty { display: flex; align-items: center; gap: 4px; } .cs-qty b { min-width: 30px; text-align: center; }
+.cs-itmed { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr) 72px 34px; gap: 6px; align-items: center; }
+.cs-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+/* dice column */
+.cs-dhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cs-dice .pv-dice-modes { width: 100%; }
+.cs-last { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 10px 12px; }
+.cs-last .tot { font-size: 2.1rem; font-weight: 800; min-width: 54px; text-align: center; line-height: 1; }
+.cs-last .what { display: grid; min-width: 0; } .cs-last .what b { overflow-wrap: anywhere; }
+.cs-last .what span { font-size: .78rem; color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
+.cs-last.crit .tot { color: var(--good); } .cs-last.fumble .tot { color: var(--bad); }
+.cs-htog { display: none; }
+.cs-hwrap { display: grid; gap: 6px; } .cs-hwrap .hint { margin: 0; }
+.cs-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cs-hist button { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 0 10px; align-items: center; width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cs-hist button:hover { border-color: var(--muted); }
+.cs-hist b { grid-row: 1 / span 2; font-size: 1.1rem; font-weight: 800; text-align: center; }
+.cs-hist .l { font-size: .88rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-hist .d { font-size: .72rem; color: var(--muted); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-hist .crit b { color: var(--good); } .cs-hist .fumble b { color: var(--bad); }
+/* conditions column */
+.cs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cs-chip { font: inherit; font-size: .82rem; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.cs-chip.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.cs-cond { display: grid; gap: 6px; border-left: 3px solid var(--accent); }
+.cs-cond ul, .cs-exh { margin: 0; padding-left: 18px; font-size: .88rem; line-height: 1.4; display: grid; gap: 3px; }
+.cs-exh { color: var(--muted); } .cs-exh li.on { color: var(--ink); font-weight: 600; }
+.cs-cond .hint { margin: 0; font-size: .78rem; flex: 1 1 140px; }
+.cs-conds > .hint { margin: 0; }
+/* picture and token */
+.cs-picdlg { margin: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); padding: 0; width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+.cs-picdlg::backdrop { background: #000a; }
+.cs-pd-hd { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.cs-pd-hd h3 { flex: 1; font-family: var(--display); font-weight: 400; font-size: 1.3rem; color: var(--accent); margin: 0; }
+.cs-pd-bd { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; }
+.cs-pd-col { display: grid; gap: 10px; align-content: start; justify-items: center; text-align: center; }
+.cs-pd-col > .cs-lbl { justify-self: start; }
+.cs-pd-col .hint { margin: 0; font-size: .8rem; }
+.cs-pd-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.cs-pd-ft { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.cs-portrait { width: 180px; height: 180px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg) center / cover no-repeat; display: grid; place-items: center; color: var(--muted); font-size: .85rem; }
+.cs-tokwrap { width: 180px; height: 180px; display: grid; place-items: center; border-radius: 16px; border: 1px solid var(--line); background: repeating-conic-gradient(var(--bg) 0 25%, var(--surface) 0 50%) 0 0 / 20px 20px; }
+.cs-tokc { width: 150px; height: 150px; border-radius: 50%; border: 4px solid var(--side-pc); background: var(--bg) no-repeat; cursor: grab; touch-action: none; display: grid; place-items: center; color: var(--muted); font-size: .85rem; user-select: none; }
+.cs-tokc:active { cursor: grabbing; }
+.cs-zoom { display: flex; align-items: center; gap: 8px; width: 180px; font-size: .8rem; color: var(--muted); } .cs-zoom input { flex: 1; accent-color: var(--accent); }
+/* the third failed death save */
+.pv-cs .cs-shell { transition: filter 1.6s ease; }
+.pv-cs.cs-dead .cs-shell { filter: grayscale(1) brightness(.45); }
+.cs-died { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; cursor: pointer; animation: cs-died-bg 1.6s ease forwards; outline: none; }
+.cs-died[hidden] { display: none; }
+.cs-died .band { width: 100%; padding: 3.2rem 0; display: grid; place-items: center; background: linear-gradient(180deg, #0000 0%, #000c 22%, #000d 50%, #000c 78%, #0000 100%); opacity: 0; animation: cs-fade 1.2s ease .9s forwards; }
+.cs-died .txt { font-family: var(--display); text-transform: uppercase; font-size: clamp(3rem, 9vw, 6.5rem); letter-spacing: .06em; color: #a3171b; text-shadow: 0 0 18px #6b0a0d99, 0 0 2px #000; opacity: 0; transform: scale(.96); animation: cs-died-txt 5.5s cubic-bezier(.2, .6, .2, 1) 1.3s forwards; }
+.cs-died .hint { position: absolute; bottom: 12%; color: #bbb; opacity: 0; animation: cs-fade 1s ease 4.5s forwards; }
+.cs-died.out { animation: cs-died-out .8s ease forwards; }
+@keyframes cs-died-bg { from { background: #0000; } to { background: #0006; } }
+@keyframes cs-fade { to { opacity: 1; } }
+@keyframes cs-died-txt { 0% { opacity: 0; transform: scale(.96); } 30% { opacity: 1; } 100% { opacity: 1; transform: scale(1.08); } }
+@keyframes cs-died-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cs-insp.on .ic, .cs-insp.pop .ic, .cs-insp.on .ic::after, .cs-spark { animation: none !important; }
+  .cs-died .txt { transform: none !important; animation: cs-fade .6s ease .3s forwards; } .cs-died .band { animation-delay: 0s; } .pv-cs .cs-shell { transition: none; }
+}
+/* narrower: conditions go under the sheet, the dice become a bar along the bottom */
+@media (max-width: 1239px) {
+  .cs-shell { grid-template-columns: minmax(0, 820px); gap: 0; }
+  .cs-main { order: 1; padding-bottom: 14px; }
+  .cs-side.cs-conds { order: 2; position: static; max-height: none; overflow: visible; padding: 0 0 16px; }
+  .cs-side.cs-dice { order: 3; position: sticky; top: auto; bottom: 0; z-index: 4; max-height: none; overflow: visible; margin: 0 -16px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+  .cs-dice .cs-dhead { grid-column: 2; grid-row: 1; } .cs-dice .cs-dhead .cs-lbl { display: none; }
+  .cs-dice .pv-dice-modes { grid-column: 1; grid-row: 1; }
+  .cs-dice .cs-last { grid-column: 1 / -1; border: 0; background: none; padding: 0; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .cs-dice .cs-last .tot { font-size: 1.7rem; }
+  .cs-htog { display: inline-flex; }
+  .cs-dice .cs-hwrap { grid-column: 1 / -1; display: none; max-height: 40vh; overflow: auto; }
+  .cs-dice.open .cs-hwrap { display: grid; }
+}
+@media (max-width: 640px) {
+  .cs-top { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .cs-top > :nth-child(2) { grid-row: 1 / span 2; grid-column: 2; }
+  .cs-insp { grid-column: 1; grid-row: 2; justify-self: center; padding: 0; } .cs-insp .ic { width: 46px; height: 46px; } .cs-insp .ic svg { width: 32px; height: 32px; }
+  .cs-two { grid-template-columns: 1fr; }
+  .cs-clrow { grid-template-columns: minmax(0, 1fr) 64px 34px; } .cs-clrow .cs-sub { grid-column: 1 / -1; grid-row: 2; }
+  .cs-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cs-hpgrid { grid-template-columns: 1fr; } .cs-hpmain { grid-template-columns: auto auto; } .cs-hpctl { grid-column: 1 / -1; } .cs-hpctl .btn { flex: 1; }
+  .cs-abil { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cs-skp { grid-template-columns: 1fr; } .cs-cols { columns: 1; }
+  .cs-acted { grid-template-columns: 72px minmax(0, 1fr) 34px; } .cs-acted.abil { grid-template-columns: 72px 34px minmax(0, 1fr); } .cs-acted .cs-wide { grid-column: 1 / -1; }
+  .cs-feated, .cs-trked { grid-template-columns: minmax(0, 1fr) 34px; } .cs-feated .cs-src, .cs-trked select { grid-column: 1; grid-row: 2; }
+  .cs-coins { gap: 4px; } .cs-coin b { font-size: 1.05rem; }
+  .cs-itmed { grid-template-columns: minmax(0, 1fr) 72px 34px; } .cs-itmed .cs-wide { grid-column: 1 / -1; }
+  .cs-pd-bd { grid-template-columns: 1fr; }
+}
 .pv-me .btn.pv-me-swap { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; width: 32px; min-height: 32px; }
 @media (max-width: 900px) { .pv-me-name, .pv-me-play { display: none; } }
 /* on the map, mid-size screens: the map's name stands in for the app title, so the character's name keeps its room */
@@ -1218,13 +1425,23 @@ button.cb-pic { cursor: zoom-in; }
     </div>
   </section>
   <div class="sheet pv-cs" id="pvCharSheet" hidden>
-    <div class="sheet-in gutter">
-      <div class="sheet-head">
-        <button type="button" class="btn ghost" data-act="pv-cs-close">Close</button>
-        <h2>Character sheet</h2>
+    <div id="pvCsBody"></div>
+    <dialog class="cs-picdlg" id="csPicDlg" aria-labelledby="csPdT">
+      <div class="cs-pd-hd"><h3 id="csPdT">Picture and token</h3></div>
+      <div class="cs-pd-bd">
+        <div class="cs-pd-col"><span class="cs-lbl">Character picture</span><div class="cs-portrait" id="csPort"></div>
+          <div class="cs-pd-btns"><button type="button" class="btn small" data-cs="pd-upP">Upload</button><button type="button" class="btn small ghost" data-cs="pd-delP">Remove</button></div></div>
+        <div class="cs-pd-col"><span class="cs-lbl">Map token</span>
+          <div class="seg" role="group" aria-label="Token image"><button type="button" data-cs="pd-src" data-v="same">Use the picture</button><button type="button" data-cs="pd-src" data-v="own">Own image</button></div>
+          <div class="cs-tokwrap"><div class="cs-tokc" id="csTok"></div></div>
+          <label class="cs-zoom"><span>Zoom</span><input type="range" id="csZoom" min="1" max="4" step="0.05" value="1"></label>
+          <div class="cs-pd-btns"><button type="button" class="btn small" data-cs="pd-upT">Upload</button><button type="button" class="btn small ghost" data-cs="pd-reset">Recenter</button></div>
+          <p class="hint">Drag the picture to place it in the circle. The GM’s map uses this token.</p></div>
       </div>
-      <div id="pvCsBody"></div>
-    </div>
+      <div class="cs-pd-ft"><button type="button" class="btn" data-cs="pd-cancel">Cancel</button><button type="button" class="btn primary" data-cs="pd-save">Save</button></div>
+      <input type="file" accept="image/*" id="csPicIn" hidden>
+    </dialog>
+    <div class="cs-died" id="csDied" hidden tabindex="-1" role="alert"><div class="band"><span class="txt">You died</span></div><span class="hint">Tap anywhere to continue</span></div>
   </div>
   <!-- Website front door (no player code in the address): GM sign-in, and the admin's way to the admin page -->
   <section class="login-view" id="loginView" hidden>
@@ -1377,7 +1594,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-125251';
+const APP_BUILD = '20261214-143650';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -1656,13 +1873,14 @@ function cleanRolls(a) {
     if (!r || typeof r !== 'object') return null;
     const name = str(r.name).slice(0, 40), id = typeof r.id === 'string' && r.id ? r.id.slice(0, 24) : uid();
     if (!name) return null;
-    return r.k === 'abil' ? { id, k: 'abil', name, mod: clampInt(r.mod, -20, 30) } : { id, k: 'atk', name, hit: clampInt(r.hit, -20, 30), dmg: normDice(r.dmg) };
+    const info = str(r.info).slice(0, 60), x = info ? { info } : {};
+    return r.k === 'abil' ? { id, k: 'abil', name, ...x, mod: clampInt(r.mod, -20, 30) } : { id, k: 'atk', name, ...x, hit: clampInt(r.hit, -20, 30), dmg: normDice(r.dmg) };
   }).filter(Boolean);
 }
 // The editor: one row per roll (shown in the GM's hero card and on the player's screen)
 function rollRowHtml(r) {
   const atk = r.k !== 'abil';
-  return `<li class="rolls-ed-row" data-k="${atk ? 'atk' : 'abil'}" data-id="${esc(r.id || uid())}">
+  return `<li class="rolls-ed-row" data-k="${atk ? 'atk' : 'abil'}" data-id="${esc(r.id || uid())}" data-info="${esc(r.info || '')}">
     <span class="rolls-ed-kind">${atk ? 'Attack' : 'Ability roll'}</span>
     <button type="button" class="icon-btn rolls-ed-del" data-act="rolls-del" aria-label="Remove" title="Remove">✕</button>
     <input class="re-name" maxlength="40" placeholder="${atk ? 'Name, e.g. Longsword' : 'Name, e.g. Stealth'}" aria-label="Name" value="${esc(r.name || '')}">
@@ -1682,13 +1900,59 @@ function readRollsEd(box) {
     if (!name && !dmgT) continue;  // a blank row is just dropped
     if (!name) { q('.re-name').focus(); return { err: pt ? 'Dê um nome a cada rolagem.' : 'Give each roll a name.' }; }
     if (atk && !normDice(dmgT)) { q('.re-dmg').focus(); return { err: pt ? `O dano de “${name}” precisa ser dados, ex.: 1d8+3.` : `The damage for “${name}” needs to be dice, e.g. 1d8+3.` }; }
-    out.push(atk ? { id: li.dataset.id, k: 'atk', name, hit: clampInt(q('.re-hit').value, -20, 30), dmg: normDice(dmgT) }
-      : { id: li.dataset.id, k: 'abil', name, mod: clampInt(q('.re-mod').value, -20, 30) });
+    out.push(atk ? { id: li.dataset.id, k: 'atk', name, info: li.dataset.info, hit: clampInt(q('.re-hit').value, -20, 30), dmg: normDice(dmgT) }
+      : { id: li.dataset.id, k: 'abil', name, info: li.dataset.info, mod: clampInt(q('.re-mod').value, -20, 30) });
   }
   return { list: cleanRolls(out) };
 }
 // Saving throws: one modifier per ability (d20 + it)
 const cleanHeroSaves = o => Object.fromEntries(ABIL.map(a => [a, clampInt(o && typeof o === 'object' ? o[a] : 0, -20, 30)]));
+// The full character sheet (players fill it in; the GM's app stores it on the hero as `sheet`)
+const CS_CLASSES = { Artificer: 8, Barbarian: 12, Bard: 8, Cleric: 8, Druid: 8, Fighter: 10, Monk: 8, Paladin: 10, Ranger: 10, Rogue: 8, Sorcerer: 6, Warlock: 8, Wizard: 6 };  // hit die
+const CS_SKILLS = [['Acrobatics', 'dex'], ['Animal Handling', 'wis'], ['Arcana', 'int'], ['Athletics', 'str'], ['Deception', 'cha'], ['History', 'int'], ['Insight', 'wis'], ['Intimidation', 'cha'], ['Investigation', 'int'],
+  ['Medicine', 'wis'], ['Nature', 'int'], ['Perception', 'wis'], ['Performance', 'cha'], ['Persuasion', 'cha'], ['Religion', 'int'], ['Sleight of Hand', 'dex'], ['Stealth', 'dex'], ['Survival', 'wis']];
+const CS_CONDS = {
+  Blinded: ['You can’t see, and fail any check that needs sight.', 'Attacks against you have advantage; your attacks have disadvantage.'],
+  Charmed: ['You can’t attack the charmer or target them with harmful effects.', 'The charmer has advantage on social checks against you.'],
+  Deafened: ['You can’t hear, and fail any check that needs hearing.'],
+  Frightened: ['Disadvantage on checks and attacks while the source is in sight.', 'You can’t willingly move closer to the source.'],
+  Grappled: ['Your speed is 0 and can’t be increased.', 'Ends if the grappler is incapacitated or you’re moved out of their reach.'],
+  Incapacitated: ['You can’t take actions or reactions.'],
+  Invisible: ['You can’t be seen without magic or a special sense.', 'Attacks against you have disadvantage; your attacks have advantage.'],
+  Paralyzed: ['Incapacitated, and you can’t move or speak.', 'You fail STR and DEX saves.', 'Attacks against you have advantage; hits from within 5 ft are critical.'],
+  Petrified: ['Turned to stone: incapacitated, can’t move or speak, unaware of surroundings.', 'Attacks against you have advantage; you fail STR and DEX saves.', 'Resistance to all damage; immune to poison and disease.'],
+  Poisoned: ['Disadvantage on attack rolls and ability checks.'],
+  Prone: ['You can only crawl; standing up costs half your speed.', 'Your attacks have disadvantage.', 'Attacks from within 5 ft have advantage; from farther away, disadvantage.'],
+  Restrained: ['Your speed is 0.', 'Attacks against you have advantage; your attacks have disadvantage.', 'Disadvantage on DEX saves.'],
+  Stunned: ['Incapacitated, can’t move, and can only speak falteringly.', 'You fail STR and DEX saves.', 'Attacks against you have advantage.'],
+  Unconscious: ['Incapacitated, can’t move or speak, unaware of surroundings. You drop what you hold and fall prone.', 'You fail STR and DEX saves.', 'Attacks against you have advantage; hits from within 5 ft are critical.'],
+  Exhaustion: [] };
+const CS_EXH = ['Disadvantage on ability checks', 'Speed halved', 'Disadvantage on attacks and saves', 'Hit point maximum halved', 'Speed 0', 'Death'];
+const CS_ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+const CS_COINS = ['cp', 'sp', 'ep', 'gp', 'pp'];
+function cleanSheet(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const o = x => (x && typeof x === 'object' ? x : {}), arr = (x, n) => (Array.isArray(x) ? x.slice(0, n) : []);
+  const id = v => (typeof v === 'string' && v ? v.slice(0, 24) : uid()), txt = (v, n) => str(v).slice(0, n);
+  const hpMax = clampInt(s.hpMax ?? 10, 0, 999), slots = arr(s.slots, 9);
+  const hdUsed = {}; Object.keys(o(s.hdUsed)).forEach(k => { if ([6, 8, 10, 12].includes(+k)) hdUsed[k] = clampInt(s.hdUsed[k], 0, 20); });
+  const sk = {}; CS_SKILLS.forEach(([k]) => { const v = clampInt(o(s.sk)[k], 0, 2); if (v) sk[k] = v; });
+  return {
+    cls: arr(s.cls, 4).filter(c => c && CS_CLASSES[c.c]).map(c => ({ c: c.c, l: clampInt(c.l, 1, 20), sub: txt(c.sub, 40) })),
+    species: txt(s.species, 40), bg: txt(s.bg, 40), speed: clampInt(s.speed ?? 30, 0, 300),
+    abil: Object.fromEntries(ABIL.map(a => [a, clampInt(o(s.abil)[a] ?? 10, 1, 30)])),
+    sp: Object.fromEntries(ABIL.map(a => [a, !!o(s.sp)[a]])),
+    sb: Object.fromEntries(ABIL.map(a => [a, clampInt(o(s.sb)[a], -20, 30)])), sk,
+    hpMax, hp: clampInt(s.hp ?? hpMax, 0, hpMax), thp: clampInt(s.thp, 0, 999), hdUsed,
+    ds: { s: clampInt(o(s.ds).s, 0, 3), f: clampInt(o(s.ds).f, 0, 3) }, insp: !!s.insp,
+    trk: arr(s.trk, 20).filter(t => t && typeof t === 'object').map(t => { const n = clampInt(t.n, 0, 20); return { id: id(t.id), name: txt(t.name, 40), rest: ['short', 'long', 'none'].includes(t.rest) ? t.rest : 'long', n, on: clampInt(t.on ?? n, 0, n) }; }),
+    slots: Array.from({ length: 9 }, (_, i) => { const x = o(slots[i]), n = clampInt(x.n, 0, 9); return { n, on: clampInt(x.on ?? n, 0, n) }; }),
+    feats: arr(s.feats, 60).filter(f => f && typeof f === 'object').map(f => ({ id: id(f.id), name: txt(f.name, 60), src: txt(f.src, 40), text: String(f.text ?? '').slice(0, 2000) })),
+    inv: arr(s.inv, 100).filter(x => x && typeof x === 'object').map(x => ({ id: id(x.id), name: txt(x.name, 60), note: txt(x.note, 80), qty: clampInt(x.qty ?? 1, 0, 9999) })),
+    coins: Object.fromEntries(CS_COINS.map(c => [c, clampInt(o(s.coins)[c], 0, 9999999)])),
+    langs: String(s.langs ?? '').slice(0, 2000), notes: String(s.notes ?? '').slice(0, 4000),
+    conds: [...new Set(arr(s.conds, 20).filter(c => typeof c === 'string' && Object.prototype.hasOwnProperty.call(CS_CONDS, c)))], exh: clampInt(s.exh ?? 1, 1, 6) };
+}
 const savesEdHtml = sv => `<div class="saves-ed">${ABIL.map(a => `<label class="re-f"><span>${a.toUpperCase()}</span><input class="re-save" data-save="${a}" type="number" min="-20" max="30" step="1" inputmode="numeric" value="${+(sv && sv[a]) || 0}"></label>`).join('')}</div>`;
 const readSavesEd = box => cleanHeroSaves(Object.fromEntries([...box.querySelectorAll('.re-save')].map(i => [i.dataset.save, i.value])));
 function rollsEdAction(act, t) {
@@ -1719,13 +1983,16 @@ function pvMyRolls() {
 }
 function pvMyHero() {
   const h = pvHeroRoster() || {}, pend = state.pvRollsPend, at = +h.rollsAt || 0;
-  const out = { name: h.name || (state.me && state.me.hero) || '', ac: h.ac || null, dv: +h.dv || 0, img: h.img || '', thumb: h.thumb || '', pic: '' };
+  const out = { name: h.name || (state.me && state.me.hero) || '', ac: h.ac || null, dv: +h.dv || 0, img: h.img || '', thumb: h.thumb || '', pic: '', tok: '', tokImg: h.tokImg || '',
+    sheet: h.sheet && typeof h.sheet === 'object' ? cleanSheet(h.sheet) : csDefault(h) };
+  if (pend && pend.hero === (state.me && state.me.heroId) && pend.at > at && pend.sheet) out.sheet = pend.sheet;
   if (pend && pend.prof && pend.hero === (state.me && state.me.heroId) && pend.at > at) {
     const p = pend.prof;
     if (p.name) out.name = p.name;
     if ('ac' in p) out.ac = p.ac || null;
     if ('dv' in p) out.dv = p.dv;
     if (p.pic === '') { out.img = ''; out.thumb = ''; } else if (p.pic) out.pic = p.pic;
+    if (p.tok) out.tok = p.tok;
   }
   return out;
 }
@@ -1821,43 +2088,475 @@ function pvResHtml() {
     + (state.pvMyLog.length > 1 ? `<ol class="pv-res-log">${state.pvMyLog.slice(1, 6).map(r => `<li><span class="no-tr">${esc(r.label)}</span><b>${r.total}</b></li>`).join('')}</ol>` : '')
     : '<p class="hint">Your rolls show here.</p>';
 }
-/* The players' character sheet: opened from the hero's name in the top bar. */
+/* ---------- The players' character sheet ----------
+   A full sheet on the player's screen: who the character is, classes, stats, hit points, abilities, skills,
+   actions, features, resources, inventory, notes and conditions, with their dice on the left.
+   Everything beyond the old card (name, AC, darkvision, rolls, saves) lives in the hero's `sheet` (cleanSheet).
+   Each change becomes the pending edit (state.pvRollsPend) right away and rides the seat (rollsEd) a moment later;
+   the GM's app saves it to the hero, and the roster brings it back. An Edit switch keeps misclicks off the sheet. */
+state.pvCsEdit = false; state.pvCsTab = 'sk'; state.pvCsAmt = ''; state.pvCsHist = false;
+let csSendT = null, csKey = '', csPd = null;
+const CS_CHK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+const CS_SKULL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4c4.418 0 8 3.358 8 7.5c0 1.901 -.755 3.637 -2 4.96l0 2.54a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-2.54c-1.245 -1.322 -2 -3.058 -2 -4.96c0 -4.142 3.582 -7.5 8 -7.5z"/><path d="M10 17v3"/><path d="M14 17v3"/><path d="M9 11m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M15 11m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></svg>';
+const CS_D20 = '<svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path class="cs-d20f" d="M12 2.5l8.5 4.9v9.2L12 21.5l-8.5-4.9V7.4z"/><path d="M12 7.2l4.6 7.9H7.4z"/><path d="M12 2.5v4.7M3.5 7.4l3.9 7.7M20.5 7.4l-3.9 7.7M3.5 16.6l3.9-1.5M20.5 16.6l-3.9-1.5M12 21.5l-4.6-6.4M12 21.5l4.6-6.4M3.5 7.4L12 7.2l8.5.2"/></svg>';
+const csPt = () => LANG === 'pt';
+const csAbbr = a => csPt() ? { str: 'FOR', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' }[a] : a.toUpperCase();
+const csTr = s => typeof trStr === 'function' ? trStr(s) : s;
+const csLvl = s => s.cls.reduce((t, c) => t + c.l, 0);
+const csPb = s => 2 + Math.floor((Math.max(1, csLvl(s)) - 1) / 4);
+const csMod = (s, a) => Math.floor(((+s.abil[a] || 10) - 10) / 2);
+const csSave = (s, a) => csMod(s, a) + (s.sp[a] ? csPb(s) : 0) + (+s.sb[a] || 0);
+const csSkill = (s, k, a) => csMod(s, a) + (+s.sk[k] || 0) * csPb(s);
+const csD20 = k => '1d20' + (k < 0 ? '' : '+') + k;
+function csDice(s) {
+  const d = {}; s.cls.forEach(c => { const f = CS_CLASSES[c.c]; if (f) d[f] = (d[f] || 0) + c.l; });
+  return Object.keys(d).map(Number).sort((a, b) => b - a).map(f => ({ f, n: d[f], left: Math.max(0, d[f] - (+s.hdUsed[f] || 0)) }));
+}
+// a hero without a sheet yet: plain scores, their saving throws kept as bonuses
+function csDefault(h) { const s = cleanSheet({}); ABIL.forEach(a => { s.sb[a] = clampInt(h && h.saves ? h.saves[a] : 0, -20, 30); }); return s; }
+function csLive() { const p = state.pvRollsPend, at = +((pvHeroRoster() || {}).rollsAt) || 0; return p && state.me && p.hero === state.me.heroId && p.at > at ? p : null; }
+function csSet(cur, path, v) {
+  const ks = path.split('.'); let o = cur;
+  for (let i = 0; i < ks.length - 1; i++) { o = o[ks[i]]; if (o == null) return; }
+  o[ks[ks.length - 1]] = v;
+}
+/* Change the sheet: fn edits {s: sheet, r: rolls, p: {name, ac, dv, pic?, tok?}}; it shows at once and is sent shortly. */
+function csEdit(fn, redraw = true) {
+  if (!state.me) return;
+  const h = pvMyHero(), live = csLive();
+  const cur = { s: JSON.parse(JSON.stringify(h.sheet)), r: pvMyRolls().map(x => ({ ...x })), p: live && live.prof ? { ...live.prof } : { name: h.name, ac: h.ac || '', dv: h.dv || 0 } };
+  fn(cur);
+  const s = cur.s; s.hp = Math.max(0, Math.min(+s.hpMax || 0, +s.hp || 0));
+  const at = Math.max(Date.now(), (live ? live.at : 0) + 1), rosterAt = +((pvHeroRoster() || {}).rollsAt) || 0;
+  // a new picture or token rides every send until the GM's app has stored it
+  if (cur.p.pic !== undefined) { if (!cur.p.picAt) cur.p.picAt = at; else if (rosterAt >= cur.p.picAt) { delete cur.p.pic; delete cur.p.picAt; } }
+  if (cur.p.tok) { if (!cur.p.tokAt) cur.p.tokAt = at; else if (rosterAt >= cur.p.tokAt) { delete cur.p.tok; delete cur.p.tokAt; } }
+  const saves = Object.fromEntries(ABIL.map(a => [a, clampInt(csSave(s, a), -20, 30)]));
+  state.pvRollsPend = { list: cur.r, saves, at, hero: state.me.heroId, prof: cur.p, sheet: s };
+  clearTimeout(csSendT); csSendT = setTimeout(csSend, 600);
+  if (redraw) pvDiceRedraw(true); else { csSync(); renderPvDice(); }
+}
+function csSend() {
+  const p = state.pvRollsPend;
+  if (!p || !state.me || p.hero !== state.me.heroId || !SITE || !SITE.seatRolls || state.previewPlayer) return;
+  const send = { list: cleanRolls(p.list), saves: p.saves, at: p.at, sheet: p.sheet, name: str(p.prof.name).slice(0, 40), ac: str(p.prof.ac).slice(0, 8), dv: clampInt(p.prof.dv, 0, 300) };
+  if (p.prof.pic !== undefined) send.pic = p.prof.pic;
+  if (p.prof.tok) send.tok = p.prof.tok;
+  SITE.seatRolls(SITE.linkCode(), p.hero, send).catch(err => { console.warn('sheet save failed', err); toast(csPt() ? 'Não foi possível salvar a ficha. Verifique a conexão.' : 'Couldn’t save the sheet. Check your connection.'); });
+}
+function csSync() { const el = $('#csSync'); if (el) el.hidden = !csLive(); }
+
+/* ---- drawing ---- */
+const csPips = (k, i, n, on, cls) => `<span class="cs-pips">${Array.from({ length: n }, (_, j) => `<button type="button" class="cs-pip${j < on ? ' on' : ''}${cls ? ' ' + cls : ''}" data-cs="pip" data-k="${k}" data-i="${i}" data-j="${j}" aria-label="${j + 1}"></button>`).join('')}</span>`;
+const csIn = (f, v, o = {}) => `<input class="cs-in${o.cls ? ' ' + o.cls : ''}" data-f="${f}"${o.int ? ` data-t="int" data-lo="${o.lo ?? 0}" data-hi="${o.hi ?? 999}" type="number" inputmode="numeric" min="${o.lo ?? 0}" max="${o.hi ?? 999}"` : ` maxlength="${o.max || 40}"`}${o.live ? ' data-live="1"' : ''}${o.ph ? ` placeholder="${o.ph}"` : ''}${o.aria ? ` aria-label="${o.aria}"` : ''} value="${esc(v ?? '')}">`;
+const csLbl = t => `<span class="cs-lbl">${t}</span>`;
+function csHistHtml() {
+  const log = state.pvMyLog;
+  return `<div class="cs-hwrap"><div class="cs-row cs-sb">${csLbl('History')}${log.length ? '<button type="button" class="btn ghost small" data-cs="hclear">Clear</button>' : ''}</div>
+    ${log.length ? `<ol class="cs-hist">${log.map((r, i) => `<li><button type="button" class="${r.crit || ''}" data-cs="reroll" data-i="${i}" title="Roll again"><b>${r.total}</b><span class="l no-tr">${esc(r.label)}</span><span class="d no-tr">${esc(r.pretty)} → ${r.rolls.join(', ')}</span></button></li>`).join('')}</ol>` : '<p class="hint">Your rolls show here.</p>'}</div>`;
+}
+function csDiceHtml() {
+  const last = state.pvMyLog[0];
+  return `<aside class="cs-side cs-dice${state.pvCsHist ? ' open' : ''}" aria-label="Dice">
+    <div class="cs-dhead">${csLbl('Dice')}${pvVisHtml()}</div>
+    ${pvModesHtml()}
+    <div class="cs-last${last && last.crit ? ' ' + last.crit : ''}" aria-live="polite">${last ? `<span class="tot">${last.total}</span><span class="what"><b class="no-tr">${esc(last.label)}</b><span class="no-tr">${esc(last.pretty)} → ${last.rolls.join(', ')}</span>${last.priv ? '<span class="pv-res-priv">Only the GM sees</span>' : ''}</span>` : '<span class="tot">—</span><span class="what"><b>Tap anything with a number to roll</b></span>'}
+      <button type="button" class="btn ghost small cs-htog" data-cs="htog" aria-expanded="${state.pvCsHist}">History</button></div>
+    ${csHistHtml()}
+  </aside>`;
+}
+function csCondsHtml(s) {
+  const on = new Set(s.conds), list = Object.keys(CS_CONDS).filter(c => on.has(c));
+  return `<aside class="cs-side cs-conds" aria-label="Conditions">
+    <div class="cs-box cs-grid">${csLbl('Conditions')}<div class="cs-chips">${Object.keys(CS_CONDS).map(c => `<button type="button" class="cs-chip${on.has(c) ? ' on' : ''}" data-cs="cond" data-c="${c}" aria-pressed="${on.has(c)}"><span>${c}</span>${c === 'Exhaustion' && on.has(c) ? ' ' + s.exh : ''}</button>`).join('')}</div></div>
+    ${list.length ? list.map(c => `<div class="cs-box cs-cond"><div class="cs-row cs-sb"><b><span>${c}</span>${c === 'Exhaustion' ? ` · ${csPt() ? 'nível' : 'level'} ${s.exh}` : ''}</b><button type="button" class="icon-btn" data-cs="cond" data-c="${c}" aria-label="Remove">✕</button></div>`
+      + (c === 'Exhaustion' ? `<div class="cs-row"><button type="button" class="btn small" data-cs="exh" data-d="-1" aria-label="Lower">−</button><b>${s.exh}</b><button type="button" class="btn small" data-cs="exh" data-d="1" aria-label="Raise">+</button><span class="hint">Effects add up. A long rest removes one level.</span></div><ol class="cs-exh">${CS_EXH.map((t, i) => `<li class="${i < s.exh ? 'on' : ''}">${t}</li>`).join('')}</ol>`
+        : `<ul>${CS_CONDS[c].map(t => `<li>${t}</li>`).join('')}</ul>`) + '</div>').join('')
+      : '<p class="hint">No conditions. Tap one when something happens to your character.</p>'}
+  </aside>`;
+}
+function csTopHtml(h, s, ed) {
+  const L = csLvl(s), pt = csPt(), tokSrc = h.tok || (isAssetId(h.tokImg) ? imgSrc(h.tokImg) : '');
+  const av = `<button type="button" class="cs-av" data-cs="pic"${ed ? '' : ' tabindex="-1"'} title="${ed ? 'Change picture and token' : ''}"><span class="avatar big">${pvHeroPic(h, h.name)}</span>${tokSrc ? `<span class="cs-tokb"><img src="${esc(tokSrc)}" alt=""></span>` : ''}${ed ? '<small>Edit</small>' : ''}</button>`;
+  const insp = `<button type="button" class="cs-insp${s.insp ? ' on' : ''}" data-cs="insp" aria-pressed="${s.insp}" title="Inspiration"><span class="ic">${CS_D20}</span><span class="lb">Inspiration</span></button>`;
+  const id = ed ? `<div class="cs-grid">${csIn('p.name', h.name, { cls: 'cs-nmin', aria: 'Name', ph: 'Character name' })}
+      <div class="cs-two"><label class="cs-f">${csLbl('Species')}${csIn('s.species', s.species)}</label><label class="cs-f">${csLbl('Background')}${csIn('s.bg', s.bg)}</label></div></div>`
+    : `<div class="cs-id"><div class="cs-nmline"><span class="cs-nm no-tr">${esc(h.name || '?')}</span>${L ? `<span class="cs-lvl">${pt ? 'Nível' : 'Level'} ${L}</span>` : ''}</div>
+      ${s.cls.length ? `<div class="cs-cls">${s.cls.map(c => `<span class="cs-cchip"><b><span>${c.c}</span> ${c.l}</b>${c.sub ? `<i class="no-tr">${esc(c.sub)}</i>` : ''}</span>`).join('')}</div>` : ''}
+      ${s.species || s.bg ? `<div class="cs-idl no-tr">${[s.species, s.bg].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+      <div class="cs-player no-tr">${esc(state.me.name)}</div></div>`;
+  return `<div class="cs-top">${av}${id}${insp}</div>`
+    + (ed ? `<div class="cs-box cs-grid cs-classes"><div class="cs-row cs-sb">${csLbl('Classes')}<span class="hint">${pt ? `Nível total ${L}` : `Total level ${L}`}</span></div>
+      ${s.cls.map((c, i) => `<div class="cs-clrow"><select class="cs-in" data-f="s.cls.${i}.c" data-live="1" aria-label="Class">${Object.keys(CS_CLASSES).map(k => `<option value="${k}"${k === c.c ? ' selected' : ''}>${k}</option>`).join('')}</select>${csIn(`s.cls.${i}.l`, c.l, { int: 1, lo: 1, hi: 20, live: 1, aria: 'Level' })}${csIn(`s.cls.${i}.sub`, c.sub, { ph: 'Subclass', aria: 'Subclass', cls: 'cs-sub' })}<button type="button" class="icon-btn" data-cs="del" data-what="cls" data-i="${i}" aria-label="Remove">✕</button></div>`).join('')}
+      <div class="cs-row">${s.cls.length < 4 ? '<button type="button" class="btn small" data-cs="add" data-what="cls">+ Class</button>' : ''}<span class="hint">Hit dice and the proficiency bonus follow the classes and levels.</span></div></div>` : '');
+}
+function csStatsHtml(h, s, ed) {
+  const box = (lbl, body, roll) => `<div class="cs-box cs-stat"${roll || ''}>${csLbl(lbl)}${body}</div>`;
+  const ini = csMod(s, 'dex');
+  return `<div class="cs-stats">
+    ${box('AC', ed ? csIn('p.ac', h.ac || '', { max: 8, cls: 'cs-big', aria: 'AC' }) : `<b>${esc(h.ac || '—')}</b>`)}
+    <button type="button" class="cs-box cs-stat" data-cs="roll" data-x="${csD20(ini)}" data-l="${csPt() ? 'Iniciativa' : 'Initiative'}">${csLbl('Initiative')}<b>${sgn(ini)}</b></button>
+    ${box('Speed', ed ? csIn('s.speed', s.speed, { int: 1, hi: 300, cls: 'cs-big', aria: 'Speed' }) : `<b>${s.speed}</b>`)}
+    ${box('Proficiency', `<b>${sgn(csPb(s))}</b>`)}
+    ${box('Darkvision', ed ? csIn('p.dv', h.dv || 0, { int: 1, hi: 300, cls: 'cs-big', aria: 'Darkvision' }) : `<b>${h.dv || '—'}</b>`)}
+  </div>`;
+}
+function csHpHtml(s, ed) {
+  const f = s.hpMax ? Math.max(0, Math.min(1, s.hp / s.hpMax)) : 0, col = f > .5 ? 'var(--good)' : f > .25 ? 'var(--mine)' : 'var(--bad)';
+  const dice = csDice(s);
+  return `<div class="cs-hpgrid">
+    <div class="cs-box cs-hp${s.hp <= 0 ? ' down' : ''}">
+      <div class="cs-hpmain">
+        <div class="cs-grid" style="gap:2px">${csLbl('Hit points')}<div class="cs-hpv">${ed ? csIn('s.hp', s.hp, { int: 1, live: 1, cls: 'cs-hpin', aria: 'Hit points' }) : `<b>${s.hp}</b>`}<span>/</span>${ed ? csIn('s.hpMax', s.hpMax, { int: 1, live: 1, cls: 'cs-hpin', aria: 'Max hit points' }) : `<span>${s.hpMax}</span>`}</div></div>
+        <label class="cs-f cs-thp">${csLbl('THP')}${csIn('s.thp', s.thp, { int: 1, aria: 'Temporary hit points' })}</label>
+        <div class="cs-hpctl"><input class="cs-in" id="csAmt" type="number" min="0" max="999" inputmode="numeric" placeholder="0" aria-label="Amount" value="${esc(state.pvCsAmt)}"><button type="button" class="btn small" data-cs="dmg">Damage</button><button type="button" class="btn small" data-cs="heal">Heal</button></div>
+      </div>
+      <div class="cs-bar"><i style="width:${f * 100}%;background:${col}"></i></div>
+      <div class="cs-ds">${csLbl('Death saves')}<span class="cs-dsg" title="Successes"><b style="color:var(--good)">${CS_CHK}</b>${csPips('ds', 's', 3, s.ds.s, 'good')}</span><span class="cs-dsg" title="Failures"><b style="color:var(--bad)">${CS_SKULL}</b>${csPips('ds', 'f', 3, s.ds.f, 'bad')}</span></div>
+    </div>
+    <div class="cs-box cs-grid cs-hd"><div class="cs-row cs-sb">${csLbl('Hit dice')}<span class="hint">${dice.map(d => `${d.n}d${d.f}`).join(' + ')}</span></div>
+      ${dice.length ? dice.map(d => `<div class="cs-pr"><b>d${d.f}</b>${csPips('hd', d.f, d.n, d.left)}</div>`).join('') : `<p class="hint">${ed ? 'Add a class above.' : 'Turn on Edit to add your class.'}</p>`}</div>
+  </div>`;
+}
+function csAbilHtml(s, ed) {
+  return `<div class="cs-abil">${ABIL.map(a => `<div class="cs-box cs-ab">${ed ? '' : `<button type="button" class="cs-abr" data-cs="roll" data-x="${csD20(csMod(s, a))}" data-l="${csPt() ? `Teste de ${csAbbr(a)}` : `${csAbbr(a)} check`}" aria-label="${csAbbr(a)}"></button>`}<span class="cs-lbl no-tr">${csAbbr(a)}</span><b>${sgn(csMod(s, a))}</b>${ed ? csIn(`s.abil.${a}`, s.abil[a], { int: 1, lo: 1, hi: 30, live: 1, aria: csAbbr(a) }) : `<span class="cs-sc">${s.abil[a]}</span>`}</div>`).join('')}</div>`;
+}
+function csSkillsPane(s, ed) {
+  const pb = csPb(s), dot = (cls, attrs) => `<span class="cs-dot ${cls}"${attrs}></span>`;
+  const saves = ABIL.map(a => ed
+    ? `<div class="cs-sk"><button type="button" class="cs-dot${s.sp[a] ? ' p' : ''}" data-cs="sp" data-a="${a}" aria-pressed="${!!s.sp[a]}" aria-label="Proficient"></button><span class="no-tr">${csAbbr(a)}</span><label class="cs-sbonus"><span>Bonus</span>${csIn(`s.sb.${a}`, s.sb[a] || 0, { int: 1, lo: -20, hi: 30, live: 1, aria: 'Bonus' })}</label><span class="v">${sgn(csSave(s, a))}</span></div>`
+    : `<button type="button" class="cs-sk" data-act="pv-save" data-save="${a}">${dot(s.sp[a] ? 'p' : '', '')}<span class="no-tr">${csAbbr(a)}</span><span class="v">${sgn(csSave(s, a))}</span></button>`).join('');
+  const skills = CS_SKILLS.map(([k, a]) => {
+    const lv = +s.sk[k] || 0, cls = lv === 2 ? 'e' : lv === 1 ? 'p' : '', v = sgn(csSkill(s, k, a));
+    return ed ? `<div class="cs-sk"><button type="button" class="cs-dot ${cls}" data-cs="sk" data-k="${k}" aria-label="Proficiency"></button><span>${k}</span> <span class="a no-tr">${csAbbr(a)}</span><span class="v">${v}</span></div>`
+      : `<button type="button" class="cs-sk" data-cs="roll" data-x="${csD20(csSkill(s, k, a))}" data-l="${esc(csTr(k))}">${dot(cls, '')}<span>${k}</span> <span class="a no-tr">${csAbbr(a)}</span><span class="v">${v}</span></button>`;
+  }).join('');
+  return `<div class="cs-pane cs-skp">
+    <div class="cs-box">${csLbl('Saving throws')}<div class="cs-list">${saves}</div>${csLbl('Passive perception')}<b class="cs-pp">${10 + csSkill(s, 'Perception', 'wis')}</b></div>
+    <div class="cs-box">${csLbl('Skills')}<div class="cs-cols">${skills}</div><p class="hint">${ed ? 'Tap a dot: not proficient, proficient, expert.' : 'Tap a skill to roll it.'}</p></div>
+  </div>`;
+}
+function csActionsPane(list, ed) {
+  const cards = list.map((r, i) => ed
+    ? `<div class="cs-box cs-acted${r.k === 'abil' ? ' abil' : ''}"><label class="cs-f cs-wide">${csLbl('Name')}${csIn(`r.${i}.name`, r.name, { ph: r.k === 'abil' ? 'Grapple check' : 'Longsword' })}</label><label class="cs-f cs-wide">${csLbl('Details')}${csIn(`r.${i}.info`, r.info || '', { max: 60, ph: r.k === 'abil' ? '' : 'Melee · slashing' })}</label>`
+      + (r.k === 'abil' ? `<label class="cs-f">${csLbl('Bonus')}${csIn(`r.${i}.mod`, r.mod || 0, { int: 1, lo: -20, hi: 30 })}</label>`
+        : `<label class="cs-f">${csLbl('To hit')}${csIn(`r.${i}.hit`, r.hit || 0, { int: 1, lo: -20, hi: 30 })}</label><label class="cs-f">${csLbl('Damage')}${csIn(`r.${i}.dmg`, r.dmg || '', { ph: '1d8+3', cls: r.dmg && !normDice(r.dmg) ? 'bad' : '' })}</label>`)
+      + `<button type="button" class="icon-btn" data-cs="del" data-what="r" data-i="${i}" aria-label="Remove">✕</button></div>`
+    : `<div class="cs-box cs-card"><div class="cs-row cs-sb"><b class="no-tr">${esc(r.name)}</b>${r.info ? `<span class="hint no-tr">${esc(r.info)}</span>` : ''}</div><div class="cs-btns">${r.k === 'atk'
+      ? `<button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="hit"><span>To hit</span> <b>${sgn(r.hit)}</b></button>${normDice(r.dmg) ? `<button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="dmg"><span>Damage</span> <b class="no-tr">${esc(r.dmg)}</b></button>` : ''}`
+      : `<button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="abil"><span>Roll</span> <b>${sgn(r.mod)}</b></button>`}</div></div>`).join('');
+  return `<div class="cs-pane cs-list">${cards || `<p class="hint">${ed ? 'Add your attacks and other rolls.' : 'No attacks yet. Turn on Edit to add them.'}</p>`}
+    ${ed ? '<div class="cs-row"><button type="button" class="btn small" data-cs="add" data-what="atk">+ Attack</button><button type="button" class="btn small" data-cs="add" data-what="abil">+ Ability roll</button></div>' : ''}</div>`;
+}
+function csFeatsPane(s, ed) {
+  const cards = s.feats.map((f, i) => ed
+    ? `<div class="cs-box cs-feated">${csIn(`s.feats.${i}.name`, f.name, { max: 60, ph: 'Feature name', aria: 'Name' })}${csIn(`s.feats.${i}.src`, f.src, { ph: 'Source, e.g. Rogue 3', aria: 'Source', cls: 'cs-src' })}<button type="button" class="icon-btn" data-cs="del" data-what="feats" data-i="${i}" aria-label="Remove">✕</button><textarea class="cs-in" data-f="s.feats.${i}.text" maxlength="2000" placeholder="What it does" aria-label="Description">${esc(f.text)}</textarea></div>`
+    : `<div class="cs-box cs-feat"><div class="cs-row cs-sb"><b class="no-tr">${esc(f.name || '?')}</b>${f.src ? `<span class="cs-srcb no-tr">${esc(f.src)}</span>` : ''}</div>${f.text ? `<div class="cs-txt no-tr">${esc(f.text)}</div>` : ''}</div>`).join('');
+  return `<div class="cs-pane cs-list">${cards || `<p class="hint">${ed ? 'Add your features and traits.' : 'No features yet. Turn on Edit to add them.'}</p>`}${ed ? '<div class="cs-row"><button type="button" class="btn small" data-cs="add" data-what="feats">+ Feature</button></div>' : ''}</div>`;
+}
+function csResPane(s, ed) {
+  const REST = { short: 'Back on a short rest', long: 'Back on a long rest', none: 'No reset' };
+  const trk = s.trk.map((t, i) => `<div class="cs-box cs-trk">${ed
+    ? `<div class="cs-trked">${csIn(`s.trk.${i}.name`, t.name, { ph: 'Name, e.g. Ki points', aria: 'Name' })}<select class="cs-in" data-f="s.trk.${i}.rest" data-live="1" aria-label="Reset">${Object.keys(REST).map(k => `<option value="${k}"${k === t.rest ? ' selected' : ''}>${REST[k]}</option>`).join('')}</select><button type="button" class="icon-btn" data-cs="del" data-what="trk" data-i="${i}" aria-label="Remove">✕</button></div>`
+    : `<div><b class="no-tr">${esc(t.name || '?')}</b><div class="hint">${REST[t.rest]}</div></div>`}
+    <div class="cs-row cs-end">${csPips('trk', i, t.n, t.on)}${ed ? csIn(`s.trk.${i}.n`, t.n, { int: 1, hi: 20, live: 1, cls: 'cs-max', aria: 'How many' }) : ''}</div></div>`).join('');
+  const any = s.slots.some(x => x.n);
+  const slots = (ed || any) ? `<div class="cs-box cs-grid">${csLbl('Spell slots')}${ed ? '<span class="hint">Set a level to 0 to hide it.</span>' : ''}
+    ${s.slots.map((x, i) => (ed || x.n) ? `<div class="cs-pr${x.n && !x.on ? ' spent' : ''}"><b>${csPt() ? `${i + 1}º` : CS_ORD[i]}</b>${csPips('slot', i, x.n, x.on)}${ed ? csIn(`s.slots.${i}.n`, x.n, { int: 1, hi: 9, live: 1, cls: 'cs-max', aria: 'Slots' }) : ''}</div>` : '').join('')}</div>` : '';
+  return `<div class="cs-pane cs-list">${trk}${!trk && !ed ? '<p class="hint">No trackers yet. Turn on Edit to add things like rage or ki points.</p>' : ''}${slots}
+    <div class="cs-row">${ed ? '<button type="button" class="btn small" data-cs="add" data-what="trk">+ Tracker</button>' : ''}<span class="cs-fill"></span><button type="button" class="btn small" data-cs="rest" data-r="short">Short rest</button><button type="button" class="btn small primary" data-cs="rest" data-r="long">Long rest</button></div></div>`;
+}
+function csInvPane(s, ed) {
+  const coins = CS_COINS.map(c => `<div class="cs-box cs-coin">${csLbl(c.toUpperCase())}${ed ? csIn(`s.coins.${c}`, s.coins[c], { int: 1, hi: 9999999, cls: 'cs-big', aria: c.toUpperCase() }) : `<b>${s.coins[c]}</b>`}</div>`).join('');
+  const items = s.inv.map((x, i) => `<div class="cs-itm">${ed
+    ? `<div class="cs-itmed">${csIn(`s.inv.${i}.name`, x.name, { max: 60, ph: 'Item', aria: 'Item', cls: 'cs-wide' })}${csIn(`s.inv.${i}.note`, x.note, { max: 80, ph: 'Note', aria: 'Note', cls: 'cs-wide' })}${csIn(`s.inv.${i}.qty`, x.qty, { int: 1, hi: 9999, aria: 'Quantity' })}<button type="button" class="icon-btn" data-cs="del" data-what="inv" data-i="${i}" aria-label="Remove">✕</button></div>`
+    : `<div class="no-tr"><b>${esc(x.name || '?')}</b>${x.note ? ` <span class="hint">· ${esc(x.note)}</span>` : ''}</div><div class="cs-qty"><button type="button" class="btn small" data-cs="qty" data-i="${i}" data-d="-1" aria-label="One less">−</button><b>${x.qty}</b><button type="button" class="btn small" data-cs="qty" data-i="${i}" data-d="1" aria-label="One more">+</button></div>`}</div>`).join('');
+  return `<div class="cs-pane cs-list"><div class="cs-coins">${coins}</div><div class="cs-box cs-items">${items || `<p class="hint">${ed ? 'Add your gear.' : 'No items yet. Turn on Edit to add them.'}</p>`}</div>${ed ? '<div class="cs-row"><button type="button" class="btn small" data-cs="add" data-what="inv">+ Item</button></div>' : ''}</div>`;
+}
+function csNotesPane(s, ed) {
+  const blk = (lbl, f, v) => `<div class="cs-f">${csLbl(lbl)}${ed ? `<textarea class="cs-in" data-f="${f}" maxlength="${f === 's.notes' ? 4000 : 2000}" aria-label="${lbl}">${esc(v)}</textarea>` : `<div class="cs-box cs-txt no-tr">${v ? esc(v) : '<span class="hint">—</span>'}</div>`}</div>`;
+  return `<div class="cs-pane cs-notes">${blk('Languages and proficiencies', 's.langs', s.langs)}${blk('Notes', 's.notes', s.notes)}</div>`;
+}
 function renderPvCs(force) {
   const sh = $('#pvCharSheet'); if (!sh || sh.hidden) return;
   if (!state.me) { closePvCs(); return; }
-  if (state.pvRollsEdit && !force && sh.querySelector('.rolls-ed')) return;  // don't wipe what they're typing
-  const h = pvMyHero(), pt = LANG === 'pt', name = h.name;
-  const facts = [h.ac ? `<span><b>${pt ? 'CA' : 'AC'}</b> ${esc(h.ac)}</span>` : '', h.dv ? `<span><b>${pt ? 'Visão no escuro' : 'Darkvision'}</b> ${esc(h.dv)} ${pt ? 'pés' : 'ft'}</span>` : ''].filter(Boolean).join('');
-  $('#pvCsBody').innerHTML = `<div class="pv-cs-top"${state.pvRollsEdit ? ' hidden' : ''}><span class="avatar big">${pvHeroPic(h, name)}</span>
-      <div class="pv-cs-id"><b class="no-tr">${esc(name)}</b><span class="no-tr pv-cs-player">${esc(state.me.name)}</span>${facts ? `<div class="pv-cs-facts no-tr">${facts}</div>` : ''}</div></div>
-    ${state.pvRollsEdit ? '' : `<div class="pv-cs-bar">${pvModesHtml()}${pvVisHtml()}</div>`}
-    <div class="pv-cs-mine">${pvMineHtml('pvCsEd', true)}</div>
-    ${state.pvRollsEdit ? '' : `<div class="pv-cs-res" aria-live="polite">${pvResHtml()}</div>`}`;
+  const h = pvMyHero(), s = h.sheet, list = pvMyRolls(), ed = state.pvCsEdit, tab = state.pvCsTab;
+  const key = JSON.stringify([h.name, h.ac, h.dv, h.img, h.thumb, h.pic, h.tok, h.tokImg, s, list, ed, tab, state.pvMyLog.map(r => r.id), state.pvMode, state.pvPriv, pvCanShare(), state.pvCsHist, LANG, state.me.name]);
+  if (key === csKey && !force) { csSync(); return; }
+  csKey = key;
+  const body = $('#pvCsBody'), a = document.activeElement;
+  const keep = a && body.contains(a) && (a.dataset.f || a.id === 'csAmt') ? { f: a.dataset.f, id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
+  const scrolls = [...body.querySelectorAll('.cs-side')].map(x => x.scrollTop);
+  sh.classList.toggle('cs-editing', ed);
+  const TABS = [['sk', 'Skills'], ['ac', 'Actions'], ['ft', 'Features'], ['rs', 'Resources'], ['iv', 'Inventory'], ['nt', 'Notes']];
+  const pane = { sk: () => csSkillsPane(s, ed), ac: () => csActionsPane(list, ed), ft: () => csFeatsPane(s, ed), rs: () => csResPane(s, ed), iv: () => csInvPane(s, ed), nt: () => csNotesPane(s, ed) }[tab] || (() => '');
+  body.innerHTML = `<div class="cs-shell">${csDiceHtml()}
+    <div class="cs-main">
+      <div class="cs-head"><button type="button" class="btn ghost" data-act="pv-cs-close">Close</button><h2>Character sheet</h2><span class="hint" id="csSync"${csLive() ? '' : ' hidden'}>Saving through the GM’s app…</span>
+        <label class="cs-sw" title="Turn editing on to change the sheet"><input type="checkbox" data-cs="edit"${ed ? ' checked' : ''}><i></i><b>Edit</b></label></div>
+      ${csTopHtml(h, s, ed)}${csStatsHtml(h, s, ed)}${csHpHtml(s, ed)}${csAbilHtml(s, ed)}
+      <div class="seg cs-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-cs="tab" data-t="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+      ${pane()}
+    </div>
+    ${csCondsHtml(s)}</div>`;
+  body.querySelectorAll('.cs-side').forEach((x, i) => { x.scrollTop = scrolls[i] || 0; });
+  if (keep) {
+    const n = keep.id ? body.querySelector('#' + keep.id) : body.querySelector(`[data-f="${keep.f}"]`);
+    if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(keep.s, keep.e); } catch {} }
+  }
 }
-function openPvCs() { if (!state.me) return; $('#pvCharSheet').hidden = false; renderPvCs(true); }
-function closePvCs() { const sh = $('#pvCharSheet'); if (!sh || sh.hidden) return; sh.hidden = true; if (state.pvRollsEdit) { state.pvRollsEdit = false; renderPvDice(true); } }
-document.addEventListener('change', async e => {
-  if (e.target.id !== 'pvPicIn') return;
-  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
-  const pt = LANG === 'pt';
-  if (!f.type.startsWith('image/')) { toast(pt ? 'Esse arquivo não é uma imagem.' : 'That file isn’t a picture.'); return; }
+function openPvCs(edit) { if (!state.me) return; $('#pvCharSheet').hidden = false; if (edit) state.pvCsEdit = true; renderPvCs(true); }
+function closePvCs() {
+  const sh = $('#pvCharSheet'); if (!sh || sh.hidden) return;
+  sh.hidden = true; state.pvCsEdit = false; csKey = '';
+  const d = $('#csPicDlg'); if (d && d.open) d.close();
+  csLeaveDied(true);
+  if (state.pvRollsEdit) { state.pvRollsEdit = false; renderPvDice(true); }
+}
+
+/* ---- actions ---- */
+function csRest(s, long) {
+  s.trk.forEach(t => { if (t.rest === 'short' || (long && t.rest === 'long')) t.on = t.n; });
+  if (!long) return;
+  s.slots.forEach(x => { x.on = x.n; });
+  s.hp = s.hpMax; s.ds = { s: 0, f: 0 };
+  let back = Math.max(1, Math.floor(csLvl(s) / 2));
+  Object.keys(s.hdUsed).map(Number).sort((a, b) => b - a).forEach(f => { const g = Math.min(back, +s.hdUsed[f] || 0); s.hdUsed[f] = (+s.hdUsed[f] || 0) - g; back -= g; });
+  if (s.conds.includes('Exhaustion')) { s.exh -= 1; if (s.exh < 1) { s.exh = 1; s.conds = s.conds.filter(c => c !== 'Exhaustion'); } }
+}
+function csClick(e) {
+  const t = e.target.closest('[data-cs]'); if (!t) return;
+  const k = t.dataset.cs, pt = csPt(), i = +t.dataset.i;
+  switch (k) {
+    case 'tab': state.pvCsTab = t.dataset.t; renderPvCs(true); return;
+    case 'htog': state.pvCsHist = !state.pvCsHist; renderPvCs(true); return;
+    case 'hclear': state.pvMyLog = []; pvDiceRedraw(true); return;
+    case 'reroll': { const r = state.pvMyLog[i]; if (r && r.x) pvRoll(r.x, r.label, r.src); return; }
+    case 'roll': pvRoll(t.dataset.x, t.dataset.l, 'cs'); return;
+    case 'pic': if (state.pvCsEdit) csOpenPic(); return;
+    case 'insp': {
+      const on = !pvMyHero().sheet.insp;
+      csEdit(c => { c.s.insp = on; });
+      if (on) csSparkle(); return;
+    }
+    case 'dmg': case 'heal': {
+      const amt = clampInt(state.pvCsAmt, 0, 999); if (!amt) { const n = $('#csAmt'); if (n) n.focus(); return; }
+      csEdit(c => {
+        const s = c.s;
+        if (k === 'heal') { if (s.hp <= 0) s.ds = { s: 0, f: 0 }; s.hp = Math.min(s.hpMax, s.hp + amt); }
+        else { const u = Math.min(s.thp, amt); s.thp -= u; s.hp = Math.max(0, s.hp - (amt - u)); }
+      });
+      return;
+    }
+    case 'pip': {
+      const kind = t.dataset.k, j = +t.dataset.j, ii = t.dataset.i; let died = false;
+      csEdit(c => {
+        const s = c.s, next = on => (j === on - 1 ? j : j + 1);
+        if (kind === 'hd') { const d = csDice(s).find(x => x.f === +ii); if (d) s.hdUsed[d.f] = d.n - next(d.left); }
+        else if (kind === 'ds') { const old = s.ds[ii]; s.ds[ii] = next(old); if (ii === 'f' && old < 3 && s.ds.f >= 3) died = true; }
+        else if (kind === 'trk') { const x = s.trk[+ii]; if (x) x.on = next(x.on); }
+        else if (kind === 'slot') { const x = s.slots[+ii]; if (x) x.on = next(x.on); }
+      });
+      if (died) csDied();
+      return;
+    }
+    case 'sp': csEdit(c => { c.s.sp[t.dataset.a] = !c.s.sp[t.dataset.a]; }); return;
+    case 'sk': csEdit(c => { const v = ((+c.s.sk[t.dataset.k] || 0) + 1) % 3; if (v) c.s.sk[t.dataset.k] = v; else delete c.s.sk[t.dataset.k]; }); return;
+    case 'cond': csEdit(c => { const s = c.s, n = t.dataset.c; if (s.conds.includes(n)) s.conds = s.conds.filter(x => x !== n); else { s.conds.push(n); if (n === 'Exhaustion') s.exh = 1; } }); return;
+    case 'exh': csEdit(c => { c.s.exh = Math.max(1, Math.min(6, c.s.exh + +t.dataset.d)); }); return;
+    case 'qty': csEdit(c => { const x = c.s.inv[i]; if (x) x.qty = Math.max(0, Math.min(9999, x.qty + +t.dataset.d)); }); return;
+    case 'rest': csEdit(c => csRest(c.s, t.dataset.r === 'long')); toast(t.dataset.r === 'long' ? (pt ? 'Descanso longo: tudo recuperado' : 'Long rest: everything’s back') : (pt ? 'Descanso curto feito' : 'Short rest done')); return;
+    case 'add': {
+      const w = t.dataset.what; let focus = '';
+      csEdit(c => {
+        const s = c.s;
+        if (w === 'cls') { const used = new Set(s.cls.map(x => x.c)); s.cls.push({ c: Object.keys(CS_CLASSES).find(x => !used.has(x)) || 'Fighter', l: 1, sub: '' }); }
+        else if (w === 'atk') { c.r.push({ id: uid(), k: 'atk', name: '', info: '', hit: csMod(s, 'str') + csPb(s), dmg: '1d8' + (csMod(s, 'str') < 0 ? '' : '+') + csMod(s, 'str') }); focus = `r.${c.r.length - 1}.name`; }
+        else if (w === 'abil') { c.r.push({ id: uid(), k: 'abil', name: '', info: '', mod: 0 }); focus = `r.${c.r.length - 1}.name`; }
+        else if (w === 'feats') { s.feats.push({ id: uid(), name: '', src: '', text: '' }); focus = `s.feats.${s.feats.length - 1}.name`; }
+        else if (w === 'trk') { s.trk.push({ id: uid(), name: '', rest: 'long', n: 3, on: 3 }); focus = `s.trk.${s.trk.length - 1}.name`; }
+        else if (w === 'inv') { s.inv.push({ id: uid(), name: '', note: '', qty: 1 }); focus = `s.inv.${s.inv.length - 1}.name`; }
+      });
+      if (focus) { const n = document.querySelector(`#pvCsBody [data-f="${focus}"]`); if (n) n.focus(); }
+      return;
+    }
+    case 'del': {
+      const w = t.dataset.what;
+      csEdit(c => { const arr = w === 'r' ? c.r : c.s[w]; if (Array.isArray(arr)) arr.splice(i, 1); });
+      return;
+    }
+    case 'pd-cancel': $('#csPicDlg').close(); return;
+    case 'pd-save': csSavePic(); return;
+    case 'pd-upP': case 'pd-upT': csPd.up = k; $('#csPicIn').click(); return;
+    case 'pd-delP': csPd.port = ''; csPd.portUrl = ''; csPd.dirty = true; if (csPd.src === 'same') csPd.tokDirty = true; csDrawPd(); return;
+    case 'pd-src': csPd.src = t.dataset.v === 'own' ? 'own' : 'same'; csPd.tokDirty = true; Object.assign(csPd, { zoom: 1, x: 50, y: 50 }); csLoadTokImg(); return;
+    case 'pd-reset': Object.assign(csPd, { zoom: 1, x: 50, y: 50 }); csPd.tokDirty = true; csDrawPd(); return;
+  }
+}
+function csInput(e) {
+  const t = e.target;
+  if (t.id === 'csAmt') { state.pvCsAmt = t.value; return; }
+  if (t.id === 'csZoom' && csPd) { csPd.zoom = +t.value; csPd.tokDirty = true; csPaintTok(); return; }
+  const f = t.dataset && t.dataset.f; if (!f) return;
+  let v = t.value;
+  if (t.dataset.t === 'int') { if (v === '' || v === '-') return; v = clampInt(v, +t.dataset.lo, +t.dataset.hi); }
+  if (/^r\.\d+\.dmg$/.test(f)) t.classList.toggle('bad', !!v && !normDice(v));
+  csEdit(c => csSet(c, f, v), !!t.dataset.live);
+}
+
+/* ---- picture and token ---- */
+function csOpenPic() {
+  const h = pvMyHero();
+  const portUrl = h.pic || (isAssetId(h.img) ? imgSrc(h.img) : '');
+  csPd = { port: null, portUrl, src: 'same', own: '', zoom: 1, x: 50, y: 50, dims: null, tokDirty: false, dirty: false, up: '' };
+  csLoadTokImg(); $('#csPicDlg').showModal();
+}
+const csTokSrc = () => csPd.src === 'own' ? csPd.own : (csPd.port !== null ? csPd.port : csPd.portUrl);
+function csLoadTokImg() {
+  csPd.dims = null; csDrawPd();
+  const src = csTokSrc(); if (!src) return;
+  const im = new Image(); im.crossOrigin = 'anonymous';
+  im.onload = () => { if (csTokSrc() !== src) return; if (im.naturalWidth < 8) { const el = $('#csTok'); if (el) el.textContent = csPt() ? 'Envie a imagem de novo' : 'Upload the picture again'; return; } csPd.img = im; csPd.dims = [im.naturalWidth, im.naturalHeight]; csPaintTok(); };
+  im.src = src;
+}
+function csTokGeo(B) {
+  const [w, h] = csPd.dims, k = Math.max(B / w, B / h) * csPd.zoom, dw = w * k, dh = h * k;
+  return { dw, dh, ox: (B - dw) * csPd.x / 100, oy: (B - dh) * csPd.y / 100 };
+}
+function csPaintTok() {
+  const el = $('#csTok'); if (!el || !csPd) return;
+  const src = csTokSrc();
+  if (!src || !csPd.dims) { el.style.backgroundImage = ''; el.textContent = src ? '…' : (csPt() ? 'Sem imagem' : 'No image'); return; }
+  const g = csTokGeo(el.clientWidth || 150);
+  el.textContent = ''; el.style.backgroundImage = `url("${src}")`; el.style.backgroundSize = `${g.dw}px ${g.dh}px`; el.style.backgroundPosition = `${g.ox}px ${g.oy}px`;
+}
+function csDrawPd() {
+  const p = $('#csPort'), src = csPd.port !== null ? csPd.port : csPd.portUrl;
+  p.style.backgroundImage = src ? `url("${src}")` : ''; p.textContent = src ? '' : (csPt() ? 'Sem imagem' : 'No picture');
+  document.querySelectorAll('#csPicDlg [data-cs="pd-src"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === csPd.src)));
+  $('#csPicDlg [data-cs="pd-upT"]').disabled = csPd.src !== 'own';
+  $('#csZoom').value = csPd.zoom;
+  csPaintTok();
+}
+async function csPicFile(e) {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || !csPd) return;
+  if (!f.type.startsWith('image/')) { toast(csPt() ? 'Esse arquivo não é uma imagem.' : 'That file isn’t a picture.'); return; }
   try {
-    state.pvEdPic = await pvShrinkPic(f);
-    const av = $('#pvProfAv'); if (av) av.innerHTML = `<img src="${esc(state.pvEdPic)}" alt="">`;
-    const b = document.querySelector('[data-act="pv-pic"]'); if (b) b.textContent = pt ? 'Trocar imagem' : 'Change picture';
-    if (!document.querySelector('[data-act="pv-pic-del"]') && b) b.insertAdjacentHTML('afterend', `<button type="button" class="btn small ghost" data-act="pv-pic-del">${pt ? 'Remover imagem' : 'Remove picture'}</button>`);
-  } catch { toast(pt ? 'Não foi possível usar essa imagem. Tente outra.' : 'Couldn’t use that picture. Try another one.'); }
-});
+    const url = await pvShrinkPic(f);
+    if (csPd.up === 'pd-upP') { csPd.port = url; csPd.dirty = true; if (csPd.src === 'same') { csPd.tokDirty = true; Object.assign(csPd, { zoom: 1, x: 50, y: 50 }); } }
+    else { csPd.own = url; csPd.tokDirty = true; Object.assign(csPd, { zoom: 1, x: 50, y: 50 }); }
+    csLoadTokImg();
+  } catch { toast(csPt() ? 'Não foi possível usar essa imagem. Tente outra.' : 'Couldn’t use that picture. Try another one.'); }
+}
+function csMakeTok() {
+  const B = 256, c = document.createElement('canvas'); c.width = c.height = B;
+  const g = csTokGeo(B); c.getContext('2d').drawImage(csPd.img, g.ox, g.oy, g.dw, g.dh);
+  let url = c.toDataURL('image/webp', 0.85); if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', 0.85);
+  return url;
+}
+function csSavePic() {
+  if (!csPd) return;
+  let tok = '';
+  if (csPd.tokDirty && csTokSrc()) {
+    if (!csPd.dims) { toast(csPt() ? 'Espere a imagem carregar.' : 'Wait for the picture to load.'); return; }
+    try { tok = csMakeTok(); } catch { toast(csPt() ? 'Não deu para recortar o token dessa imagem. Envie a imagem de novo.' : 'Couldn’t cut the token from that picture. Upload it again.'); return; }
+  }
+  const pic = csPd.dirty ? csPd.port : undefined;
+  $('#csPicDlg').close();
+  if (pic === undefined && !tok) return;
+  csEdit(c => { if (pic !== undefined) c.p.pic = pic; if (tok) c.p.tok = tok; });
+}
+(() => {
+  let st = null;
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest && e.target.closest('#csTok'); if (!el || !csPd || !csPd.dims) return;
+    const g = csTokGeo(el.clientWidth); st = { x: e.clientX, y: e.clientY, ox: g.ox, oy: g.oy, B: el.clientWidth, g }; el.setPointerCapture(e.pointerId);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!st || !csPd) return;
+    const { B, g } = st;
+    if (B - g.dw < -0.5) csPd.x = Math.max(0, Math.min(100, (st.ox + e.clientX - st.x) * 100 / (B - g.dw)));
+    if (B - g.dh < -0.5) csPd.y = Math.max(0, Math.min(100, (st.oy + e.clientY - st.y) * 100 / (B - g.dh)));
+    csPd.tokDirty = true; csPaintTok();
+  });
+  document.addEventListener('pointerup', () => { st = null; });
+  document.addEventListener('pointercancel', () => { st = null; });
+})();
+
+/* ---- inspiration sparkle, and the third failed death save ---- */
+function csSparkle() {
+  const b = document.querySelector('#pvCsBody .cs-insp'); if (!b || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); setTimeout(() => b.classList.remove('pop'), 500);
+  for (let i = 0; i < 10; i++) {
+    const sp = document.createElement('span'), a = (i / 10) * Math.PI * 2 + Math.random() * .4, r = 34 + Math.random() * 16, z = 6 + Math.random() * 8;
+    sp.className = 'cs-spark'; sp.style.setProperty('--dx', Math.cos(a) * r + 'px'); sp.style.setProperty('--dy', Math.sin(a) * r + 'px');
+    sp.style.width = sp.style.height = z + 'px'; sp.style.animationDelay = (Math.random() * .12) + 's'; if (i % 3 === 0) sp.style.color = '#fff8d6';
+    b.appendChild(sp); sp.addEventListener('animationend', () => sp.remove());
+  }
+}
+let csAC = null, csDiedOut = null, csDiedT = null;
+function csDeathSound() {
+  try {
+    csAC = csAC || new (window.AudioContext || window.webkitAudioContext)(); if (csAC.state === 'suspended') csAC.resume();
+    const AC = csAC, t = AC.currentTime, out = AC.createGain(); out.gain.value = .55; out.connect(AC.destination);
+    const len = AC.sampleRate * 3.5, ir = AC.createBuffer(2, len, AC.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    const verb = AC.createConvolver(), wet = AC.createGain(); verb.buffer = ir; wet.gain.value = .6; verb.connect(wet).connect(out);
+    const bus = AC.createGain(); bus.connect(out); bus.connect(verb);
+    const boom = AC.createOscillator(), bg = AC.createGain(); boom.type = 'sine';
+    boom.frequency.setValueAtTime(95, t + .9); boom.frequency.exponentialRampToValueAtTime(32, t + 2.4);
+    bg.gain.setValueAtTime(0, t); bg.gain.setValueAtTime(0, t + .9); bg.gain.linearRampToValueAtTime(1, t + .93); bg.gain.exponentialRampToValueAtTime(.001, t + 3.2);
+    boom.connect(bg).connect(bus); boom.start(t); boom.stop(t + 3.3);
+    const nb = AC.createBuffer(1, AC.sampleRate * .6, AC.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const nz = AC.createBufferSource(), nf = AC.createBiquadFilter(), ng = AC.createGain(); nz.buffer = nb; nf.type = 'lowpass'; nf.frequency.value = 220;
+    ng.gain.setValueAtTime(0, t + .9); ng.gain.linearRampToValueAtTime(.8, t + .92); ng.gain.exponentialRampToValueAtTime(.001, t + 1.5);
+    nz.connect(nf).connect(ng).connect(bus); nz.start(t + .9);
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(300, t); lp.frequency.linearRampToValueAtTime(900, t + 3); lp.frequency.linearRampToValueAtTime(250, t + 7);
+    const dg = AC.createGain(); dg.gain.setValueAtTime(0, t + 1); dg.gain.linearRampToValueAtTime(.16, t + 2.6); dg.gain.setValueAtTime(.16, t + 4.5); dg.gain.linearRampToValueAtTime(0, t + 8);
+    lp.connect(dg).connect(bus);
+    [55, 65.41, 82.41, 110].forEach((f, i) => [-6, 6].forEach(cents => { const o = AC.createOscillator(); o.type = i === 3 ? 'triangle' : 'sawtooth'; o.frequency.value = f; o.detune.value = cents; o.connect(lp); o.start(t + 1); o.stop(t + 8.2); }));
+    csDiedOut = out;
+  } catch {}
+}
+function csDied() {
+  const d = $('#csDied'); if (!d) return;
+  clearTimeout(csDiedT); d.classList.remove('out'); d.hidden = false;
+  d.querySelectorAll('.band, .txt, .hint').forEach(x => { x.style.animation = 'none'; void x.offsetWidth; x.style.animation = ''; });
+  $('#pvCharSheet').classList.add('cs-dead'); d.focus(); csDeathSound();
+}
+function csLeaveDied(now) {
+  const d = $('#csDied'); if (!d || d.hidden) return;
+  if (csAC && csDiedOut) { const g = csDiedOut.gain, t = csAC.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + .6); }
+  $('#pvCharSheet').classList.remove('cs-dead');
+  if (now) { d.hidden = true; return; }
+  d.classList.add('out'); csDiedT = setTimeout(() => { d.hidden = true; d.classList.remove('out'); }, 800);
+}
+{
+  const sh = $('#pvCharSheet');
+  sh.addEventListener('click', csClick);
+  sh.addEventListener('input', csInput);
+  sh.addEventListener('change', e => {
+    if (e.target.dataset && e.target.dataset.cs === 'edit') { state.pvCsEdit = e.target.checked; renderPvCs(true); }
+    else if (e.target.id === 'csPicIn') csPicFile(e);
+  });
+  $('#csDied').addEventListener('click', () => csLeaveDied());
+  sh.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#csPicDlg').open) { e.stopPropagation(); return; } if (!$('#csDied').hidden && ['Escape', 'Enter', ' '].includes(e.key)) { e.preventDefault(); e.stopPropagation(); csLeaveDied(); } });
+  $('#csTok').addEventListener('wheel', e => {
+    if (!csPd || !csPd.dims) return; e.preventDefault();
+    csPd.zoom = Math.max(1, Math.min(4, csPd.zoom - e.deltaY * 0.002)); $('#csZoom').value = csPd.zoom; csPd.tokDirty = true; csPaintTok();
+  }, { passive: false });
+  $('#csPicDlg').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+}
 function pvDiceRedraw(force) { renderPvDice(force); renderPvCs(force); }
 function pvRoll(expr, label, src, crit) {
   const r = rollText(expr, state.pvMode, crit); if (!r) return;
   const priv = pvCanShare() && state.pvPriv;
-  const e = { id: uid(), label, src: src || '', pretty: r.pretty, rolls: r.rolls, total: r.total, crit: r.crit, priv, at: Date.now() };
-  state.pvMyLog.unshift(e); state.pvMyLog.length = Math.min(state.pvMyLog.length, 12);
+  const e = { id: uid(), label, src: src || '', x: expr, pretty: r.pretty, rolls: r.rolls, total: r.total, crit: r.crit, priv, at: Date.now() };
+  state.pvMyLog.unshift(e); state.pvMyLog.length = Math.min(state.pvMyLog.length, 50);
   pvDiceRedraw();
-  document.querySelectorAll('.pv-res-last').forEach(res => { res.classList.remove('fresh'); void res.offsetWidth; res.classList.add('fresh'); });
+  document.querySelectorAll('.pv-res-last, .cs-last').forEach(res => { res.classList.remove('fresh'); void res.offsetWidth; res.classList.add('fresh'); });
   if (!pvCanShare()) return;
-  const { src: _s, ...send } = e;
+  const { src: _s, x: _x, ...send } = e;
   state.pvRollq = [send, ...state.pvRollq].slice(0, 6);
   SITE.seatRoll(SITE.linkCode(), state.me.heroId, state.pvRollq).catch(err => { console.warn('seatRoll failed', err); toast(LANG === 'pt' ? 'A rolagem não chegou ao mestre. Verifique a conexão.' : 'The roll didn’t reach the GM. Check your connection.'); });
 }
@@ -1888,13 +2587,13 @@ function pvDiceAction(act, t) {
     }
     case 'pv-save': {
       const a = ABIL.includes(t.dataset.save) ? t.dataset.save : null; if (!a) return;
-      const m = pvMySaves()[a], ab = pt ? { str: 'FOR', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' }[a] : a.toUpperCase();
+      const m = csSave(pvMyHero().sheet, a), ab = pt ? { str: 'FOR', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' }[a] : a.toUpperCase();
       pvRoll('1d20' + (m < 0 ? '' : '+') + m, pt ? `Resistência de ${ab}` : `${ab} save`, 'save:' + a);
       return;
     }
     case 'pv-cs': openPvCs(); return;
     case 'pv-cs-close': closePvCs(); return;
-    case 'pv-rolls-edit': state.pvRollsEdit = true; state.pvEdPic = undefined; pvDiceRedraw(true); return;
+    case 'pv-rolls-edit': openPvCs(true); return;
     case 'pv-rolls-cancel': state.pvRollsEdit = false; state.pvEdPic = undefined; pvDiceRedraw(true); return;
     case 'pv-pic': { const i = $('#pvPicIn'); if (i) i.click(); return; }
     case 'pv-pic-del': { state.pvEdPic = ''; const av = $('#pvProfAv'); if (av) av.innerHTML = pvHeroPic(pvMyHero(), str((document.querySelector('.pv-prof-name') || {}).value) || pvMyHero().name, ''); t.remove(); const b = document.querySelector('[data-act="pv-pic"]'); if (b) b.textContent = pt ? 'Escolher imagem' : 'Choose picture'; return; }
@@ -3677,7 +4376,144 @@ const PT = {
   "Thieves' Cant": "Gíria de Ladrão", "Acid": "Ácido", "Bludgeoning": "Concussão", "Cold": "Frio", "Fire": "Fogo", "Force": "Energia", "Lightning": "Elétrico", "Necrotic": "Necrótico",
   "Piercing": "Perfurante", "Poison": "Veneno", "Psychic": "Psíquico", "Radiant": "Radiante", "Slashing": "Cortante", "Thunder": "Trovão",
   "Blinded": "Cego", "Charmed": "Enfeitiçado", "Deafened": "Surdo", "Exhaustion": "Exaustão", "Frightened": "Amedrontado", "Grappled": "Agarrado", "Incapacitated": "Incapacitado",
-  "Invisible": "Invisível", "Paralyzed": "Paralisado", "Petrified": "Petrificado", "Poisoned": "Envenenado", "Prone": "Caído", "Restrained": "Contido", "Stunned": "Atordoado", "Unconscious": "Inconsciente"
+  "Invisible": "Invisível", "Paralyzed": "Paralisado", "Petrified": "Petrificado", "Poisoned": "Envenenado", "Prone": "Caído", "Restrained": "Contido", "Stunned": "Atordoado", "Unconscious": "Inconsciente",
+  // the players' full character sheet
+  "Species": "Espécie",
+  "Background": "Antecedente",
+  "Classes": "Classes",
+  "Class": "Classe",
+  "Subclass": "Subclasse",
+  "Level": "Nível",
+  "Hit dice": "Dados de vida",
+  "Death saves": "Testes contra a morte",
+  "THP": "PVT",
+  "Proficiency": "Proficiência",
+  "Darkvision": "Visão no escuro",
+  "Inspiration": "Inspiração",
+  "Conditions": "Condições",
+  "Features": "Características",
+  "Resources": "Recursos",
+  "Inventory": "Inventário",
+  "Passive perception": "Percepção passiva",
+  "Spell slots": "Espaços de magia",
+  "Short rest": "Descanso curto",
+  "Long rest": "Descanso longo",
+  "+ Class": "+ Classe",
+  "+ Feature": "+ Característica",
+  "+ Tracker": "+ Contador",
+  "+ Item": "+ Item",
+  "Languages and proficiencies": "Idiomas e proficiências",
+  "Upload": "Enviar",
+  "Recenter": "Centralizar",
+  "Zoom": "Zoom",
+  "Use the picture": "Usar a imagem",
+  "Own image": "Imagem própria",
+  "Map token": "Token do mapa",
+  "Character picture": "Imagem do personagem",
+  "Picture and token": "Imagem e token",
+  "Token image": "Imagem do token",
+  "You died": "Você morreu",
+  "Tap anywhere to continue": "Toque em qualquer lugar para continuar",
+  "Tap anything with a number to roll": "Toque em qualquer número para rolar",
+  "Roll again": "Rolar de novo",
+  "Back on a short rest": "Volta no descanso curto",
+  "Back on a long rest": "Volta no descanso longo",
+  "No reset": "Não volta",
+  "Set a level to 0 to hide it.": "Deixe um nível em 0 para escondê-lo.",
+  "Effects add up. A long rest removes one level.": "Os efeitos se somam. Um descanso longo remove um nível.",
+  "Lower": "Diminuir",
+  "Raise": "Aumentar",
+  "One less": "Um a menos",
+  "One more": "Um a mais",
+  "Quantity": "Quantidade",
+  "Item": "Item",
+  "Note": "Nota",
+  "Max hit points": "Pontos de vida máximos",
+  "Temporary hit points": "Pontos de vida temporários",
+  "Successes": "Sucessos",
+  "Failures": "Falhas",
+  "How many": "Quantos",
+  "Slots": "Espaços",
+  "Description": "Descrição",
+  "What it does": "O que faz",
+  "Feature name": "Nome da característica",
+  "Source, e.g. Rogue 3": "Origem, ex.: Ladino 3",
+  "Name, e.g. Ki points": "Nome, ex.: Pontos de ki",
+  "Character name": "Nome do personagem",
+  "Change picture and token": "Trocar imagem e token",
+  "Turn editing on to change the sheet": "Ligue a edição para mudar a ficha",
+  "Hit dice and the proficiency bonus follow the classes and levels.": "Os dados de vida e o bônus de proficiência seguem as classes e níveis.",
+  "Add a class above.": "Adicione uma classe acima.",
+  "Turn on Edit to add your class.": "Ligue Editar para adicionar sua classe.",
+  "Tap a dot: not proficient, proficient, expert.": "Toque no ponto: sem proficiência, proficiente, especialista.",
+  "Tap a skill to roll it.": "Toque numa perícia para rolar.",
+  "Add your attacks and other rolls.": "Adicione seus ataques e outras rolagens.",
+  "No attacks yet. Turn on Edit to add them.": "Nenhum ataque ainda. Ligue Editar para adicionar.",
+  "Add your features and traits.": "Adicione suas características e traços.",
+  "No features yet. Turn on Edit to add them.": "Nenhuma característica ainda. Ligue Editar para adicionar.",
+  "No trackers yet. Turn on Edit to add things like rage or ki points.": "Nenhum contador ainda. Ligue Editar para adicionar coisas como fúria ou pontos de ki.",
+  "Add your gear.": "Adicione seu equipamento.",
+  "No items yet. Turn on Edit to add them.": "Nenhum item ainda. Ligue Editar para adicionar.",
+  "No conditions. Tap one when something happens to your character.": "Nenhuma condição. Toque numa quando algo acontecer ao seu personagem.",
+  "Drag the picture to place it in the circle. The GM’s map uses this token.": "Arraste a imagem para posicioná-la no círculo. O mapa do mestre usa este token.",
+  "Melee · slashing": "Corpo a corpo · cortante",
+  "Grapple check": "Teste de agarrar",
+  "Longsword": "Espada longa",
+  "1st": "1º",
+  "2nd": "2º",
+  "3rd": "3º",
+  "4th": "4º",
+  "5th": "5º",
+  "6th": "6º",
+  "7th": "7º",
+  "8th": "8º",
+  "9th": "9º",
+  "Artificer": "Artífice",
+  "Barbarian": "Bárbaro",
+  "Bard": "Bardo",
+  "Cleric": "Clérigo",
+  "Druid": "Druida",
+  "Fighter": "Guerreiro",
+  "Monk": "Monge",
+  "Paladin": "Paladino",
+  "Ranger": "Patrulheiro",
+  "Rogue": "Ladino",
+  "Sorcerer": "Feiticeiro",
+  "Warlock": "Bruxo",
+  "Wizard": "Mago",
+  "You can’t see, and fail any check that needs sight.": "Você não enxerga e falha em testes que dependem da visão.",
+  "Attacks against you have advantage; your attacks have disadvantage.": "Ataques contra você têm vantagem; seus ataques têm desvantagem.",
+  "You can’t attack the charmer or target them with harmful effects.": "Você não pode atacar quem o enfeitiçou nem mirá-lo com efeitos nocivos.",
+  "The charmer has advantage on social checks against you.": "Quem o enfeitiçou tem vantagem em testes sociais contra você.",
+  "You can’t hear, and fail any check that needs hearing.": "Você não ouve e falha em testes que dependem da audição.",
+  "Disadvantage on checks and attacks while the source is in sight.": "Desvantagem em testes e ataques enquanto a fonte estiver à vista.",
+  "You can’t willingly move closer to the source.": "Você não pode se aproximar da fonte por vontade própria.",
+  "Your speed is 0 and can’t be increased.": "Seu deslocamento é 0 e não pode aumentar.",
+  "Ends if the grappler is incapacitated or you’re moved out of their reach.": "Termina se quem agarra ficar incapacitado ou se você sair do alcance dele.",
+  "You can’t take actions or reactions.": "Você não pode realizar ações nem reações.",
+  "You can’t be seen without magic or a special sense.": "Você não pode ser visto sem magia ou um sentido especial.",
+  "Attacks against you have disadvantage; your attacks have advantage.": "Ataques contra você têm desvantagem; seus ataques têm vantagem.",
+  "Incapacitated, and you can’t move or speak.": "Incapacitado, e você não pode se mover nem falar.",
+  "You fail STR and DEX saves.": "Você falha em resistências de FOR e DES.",
+  "Attacks against you have advantage; hits from within 5 ft are critical.": "Ataques contra você têm vantagem; acertos a até 1,5 m são críticos.",
+  "Turned to stone: incapacitated, can’t move or speak, unaware of surroundings.": "Transformado em pedra: incapacitado, não pode se mover nem falar, alheio ao redor.",
+  "Attacks against you have advantage; you fail STR and DEX saves.": "Ataques contra você têm vantagem; você falha em resistências de FOR e DES.",
+  "Resistance to all damage; immune to poison and disease.": "Resistência a todo dano; imune a veneno e doença.",
+  "Disadvantage on attack rolls and ability checks.": "Desvantagem em jogadas de ataque e testes de atributo.",
+  "You can only crawl; standing up costs half your speed.": "Você só pode rastejar; levantar custa metade do deslocamento.",
+  "Your attacks have disadvantage.": "Seus ataques têm desvantagem.",
+  "Attacks from within 5 ft have advantage; from farther away, disadvantage.": "Ataques a até 1,5 m têm vantagem; de mais longe, desvantagem.",
+  "Your speed is 0.": "Seu deslocamento é 0.",
+  "Disadvantage on DEX saves.": "Desvantagem em resistências de DES.",
+  "Incapacitated, can’t move, and can only speak falteringly.": "Incapacitado, não pode se mover e só fala com dificuldade.",
+  "Attacks against you have advantage.": "Ataques contra você têm vantagem.",
+  "Incapacitated, can’t move or speak, unaware of surroundings. You drop what you hold and fall prone.": "Incapacitado, não pode se mover nem falar, alheio ao redor. Você larga o que segura e cai.",
+  "Disadvantage on ability checks": "Desvantagem em testes de atributo",
+  "Speed halved": "Deslocamento reduzido à metade",
+  "Disadvantage on attacks and saves": "Desvantagem em ataques e resistências",
+  "Hit point maximum halved": "Pontos de vida máximos reduzidos à metade",
+  "Speed 0": "Deslocamento 0",
+  "Death": "Morte"
 };
 // Comma lists in a stat block made only of these words (languages, damage types, conditions) are translated word by word.
 const PT_WORDS = {}; Object.entries(PT).forEach(([k, v]) => { if (/^[A-Z][a-z' ]+$/.test(k)) PT_WORDS[k.toLowerCase()] = v; });
