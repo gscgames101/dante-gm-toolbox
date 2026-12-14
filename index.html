@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-143650"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-143650"><\/script>')</script>
+<script src="site.js?b=20261214-145603"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-145603"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1594,7 +1594,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-143650';
+const APP_BUILD = '20261214-145603';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -3444,47 +3444,165 @@ function dvSees(m, vs, pt) {
 const darkHides = (m, t) => !!(m.light && m.light.on && m.light.level === 'dark' && !t.pc && !isLit(m, t) && !dvSees(m, dvViewers(m, true), t));
 // A player's screen: a creature in the dark shows only if it's lit or their own hero sees it with darkvision.
 const pvDarkHides = (m, t) => !!(m.light && m.light.on && m.light.level === 'dark' && !t.pc && !isLit(m, t) && !dvSees(m, dvViewers(m, false), t));
-let darkCache = { key: '', html: '' };
-// The black-and-white copy of the map where heroes see by darkvision. Drawn first, under the marks; darkSvg makes it.
-function dvGraySvg(m, dm, id) { darkSvg(m, dm, id); return darkCache.gray || ''; }
-function darkSvg(m, dm, id) {
-  const L = lightView(m); if (!L || !L.on) { darkCache = { key: '', html: '', gray: '' }; return ''; }
-  const vs = dvViewers(m, dm).map(v => [Math.round(v.x), Math.round(v.y), v.dv]);
-  const W = m.w || 1000, H = m.h || 1000, key = JSON.stringify([id, dm, W, H, L.level, L.walls, L.src, L.px, vs, m.image]);
-  if (darkCache.key === key) return darkCache.html;
-  const poly = rs => rs.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join(' ');
-  let dim = '', bright = '', tint = '', gi = 0, dvs = '', lit = '';
-  for (const [x, y, dv] of vs) {  // darkvision: seen as dim light, without colour
-    const R = dv * L.px, rays = litRays(L.walls || [], x, y, R);
-    dvs += `<polygon points="${poly(rays.map(q => ({ x: x + Math.cos(q.a) * Math.min(q.r, R), y: y + Math.sin(q.a) * Math.min(q.r, R) })))}" fill="#4d4d4d"/>`;
-  }
-  for (const s of L.src) {
-    const rb = (+s.b || 0) * L.px, rd = ((+s.b || 0) + (+s.d || 0)) * L.px; if (!(rd > 0)) continue;
-    const rays = litRays(L.walls || [], +s.x, +s.y, rd), at = (q, R) => ({ x: +s.x + Math.cos(q.a) * Math.min(q.r, R), y: +s.y + Math.sin(q.a) * Math.min(q.r, R) });
-    if (rd > rb) dim += `<polygon points="${poly(rays.map(q => at(q, rd)))}" fill="#7f7f7f"/>`;  // dim light: half as dark
-    if (vs.length) lit += `<polygon points="${poly(rays.map(q => at(q, rd)))}" fill="#000"/>`;  // any light: colours show again
-    if (rb > 0) bright += `<polygon points="${poly(rays.map(q => at(q, rb)))}" fill="#000"/>`;   // bright light: no darkness
-    const col = LIGHT_COLORS[s.c];
-    if (col) {  // coloured light: a glow strongest at the source, fading to nothing at the edge of its reach
-      const g = `lg-${id}-${gi++}`;
-      tint += `<radialGradient id="${g}" gradientUnits="userSpaceOnUse" cx="${+s.x}" cy="${+s.y}" r="${rd}"><stop offset="0" stop-color="${col[1]}" stop-opacity="0.55"/><stop offset="0.6" stop-color="${col[1]}" stop-opacity="0.3"/><stop offset="1" stop-color="${col[1]}" stop-opacity="0"/></radialGradient>`
-        + `<polygon points="${poly(rays.map(q => at(q, rd)))}" fill="url(#${g})"/>`;
+/* Light, darkvision and line of sight are drawn as small pictures: the lit shapes are painted on a canvas at most
+   LIGHT_MAX pixels across, blurred there once, and the map shows the result as a plain image. Zooming and panning
+   only scale that image (the graphics card does it); it's redrawn only when the light changes, and the picture is
+   packed in the background, so the old light shows for a moment until the new one is ready. The blur is soft
+   anyway, so the smaller size doesn't show. */
+const LIGHT_MAX = 1024, lightRedraw = {};  // lightRedraw.dm / .pv: redraw that map once a slower picture is ready
+let canvasFx = null;
+function canvasFilters() {  // can a canvas blur by itself? (if not, the blur is done by hand below)
+  if (canvasFx !== null) return canvasFx;
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 9;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.filter = 'blur(2px)'; g.fillStyle = '#fff'; g.fillRect(4, 4, 1, 1);
+    canvasFx = g.getImageData(2, 4, 1, 1).data[3] > 0;
+  } catch { canvasFx = false; }
+  return canvasFx;
+}
+// Close to a gaussian blur: three box blurs over one channel of RGBA pixels (outside the picture counts as 0).
+function boxBlur3(px, w, h, sigma, ch) {
+  const r = Math.max(1, Math.round(sigma)), a = new Float32Array(w * h), b = new Float32Array(w * h), n = 2 * r + 1;
+  for (let i = 0; i < w * h; i++) a[i] = px[i * 4 + ch];
+  const pass = (src, dst, len, lines, step, lstep) => {
+    for (let l = 0; l < lines; l++) {
+      const o = l * lstep; let sum = 0;
+      for (let i = 0; i < r; i++) if (i < len) sum += src[o + i * step];
+      for (let i = 0; i < len; i++) {
+        if (i + r < len) sum += src[o + (i + r) * step];
+        if (i - r - 1 >= 0) sum -= src[o + (i - r - 1) * step];
+        dst[o + i * step] = sum / n;
+      }
     }
+  };
+  for (let k = 0; k < 3; k++) { pass(a, b, w, h, 1, w); pass(b, a, h, w, w, 1); }
+  for (let i = 0; i < w * h; i++) px[i * 4 + ch] = a[i];
+}
+const newCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const lightSize = (W, H) => { const k = Math.min(1, LIGHT_MAX / Math.max(W, H, 1)); return [Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)), k]; };
+const fillPolys = (g, list, col) => { g.fillStyle = col; for (const pts of list) { if (pts.length < 3) continue; g.beginPath(); g.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y); g.closePath(); g.fill(); } };
+// Paint shapes (in map units, light = white on black) small, blur them, and return the light (0–255) of each pixel.
+function softPlane(W, H, sigma, paint) {
+  const [w, h, k] = lightSize(W, H), s = sigma * k;
+  const c = newCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+  g.setTransform(w / W, 0, 0, h / H, 0, 0); paint(g); g.setTransform(1, 0, 0, 1, 0, 0);
+  let px;
+  if (s >= 0.3 && canvasFilters()) {
+    const c2 = newCanvas(w, h), g2 = c2.getContext('2d', { willReadFrequently: true });
+    g2.fillStyle = '#000'; g2.fillRect(0, 0, w, h); g2.filter = `blur(${s.toFixed(2)}px)`; g2.drawImage(c, 0, 0);
+    px = g2.getImageData(0, 0, w, h).data;
+  } else { px = g.getImageData(0, 0, w, h).data; if (s >= 0.3) boxBlur3(px, w, h, s, 0); }
+  const v = new Uint8ClampedArray(w * h); for (let i = 0; i < v.length; i++) v[i] = px[i * 4];
+  return { w, h, v };
+}
+// One colour everywhere, see-through by alphaOf(light).
+function planeCanvas(P, rgb, alphaOf) {
+  const c = newCanvas(P.w, P.h), g = c.getContext('2d'), img = g.createImageData(P.w, P.h), d = img.data;
+  for (let i = 0, j = 0; i < P.v.length; i++, j += 4) { d[j] = rgb[0]; d[j + 1] = rgb[1]; d[j + 2] = rgb[2]; d[j + 3] = alphaOf(P.v[i]); }
+  g.putImageData(img, 0, 0); return c;
+}
+const imgTag = (url, W, H, extra = '') => `<image href="${url}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none" pointer-events="none"${extra}/>`;
+const dropUrls = C => { (C.urls || []).forEach(u => URL.revokeObjectURL(u)); C.urls = []; };
+const resetLayer = (C, keep) => { dropUrls(C); C.shown = C.seq = (C.seq || 0) + 1; Object.assign(C, { key: '', want: '', html: '', gray: '' }, keep); };
+/* Draw a layer for a new state (key): build() paints the canvases now; they're packed as pictures in the background,
+   then make(urls) gives the markup and the map redraws. Until then the last picture stays (or placeholder, at first). */
+function bakeLayer(C, key, build, redraw, placeholder) {
+  if (C.key === key) return C.html;
+  if (C.want !== key) {
+    C.want = key; const seq = C.seq = (C.seq || 0) + 1;
+    let parts; try { parts = build(); } catch (err) { console.warn('light drawing failed', err); return C.html || placeholder; }
+    Promise.all(Object.entries(parts.canvases).map(([k, c]) => new Promise(res => c.toBlob(b => res([k, b ? URL.createObjectURL(b) : '']), 'image/png')))).then(list => {
+      if (seq <= (C.shown || 0)) { list.forEach(([, u]) => u && URL.revokeObjectURL(u)); return; }
+      dropUrls(C); C.urls = list.map(x => x[1]).filter(Boolean); C.shown = seq;
+      Object.assign(C, { gray: '' }, parts.make(Object.fromEntries(list)), { key });
+      if (redraw) redraw();
+    });
   }
-  // In the mask, white = dark, grey = dim light, black = lit. Players: black. The GM: a see-through shade.
-  const op = dm ? (L.level === 'dim' ? 0.25 : 0.5) : (L.level === 'dim' ? 0.5 : 1);
-  // Soft edges: the lit shapes are blurred by about a third of a square, so light fades out instead of stopping at a line.
-  const soft = Math.max(2, L.px * 5 * 0.35).toFixed(1);
-  const html = `<defs><filter id="darksoft-${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feGaussianBlur stdDeviation="${soft}"/></filter>`
-    + `<mask id="dark-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><g filter="url(#darksoft-${id})">${dim}${dvs}${bright}</g></mask></defs>`
-    + `<rect width="${W}" height="${H}" fill="#000" opacity="${op}" mask="url(#dark-${id})" pointer-events="none"/>`
-    + (tint ? `<g filter="url(#darksoft-${id})" style="mix-blend-mode:overlay" pointer-events="none">${tint}</g>` : '');
-  const gray = !dvs || !isAssetId(m.image) ? '' : `<defs><filter id="dvgray-${id}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter>`
-    + `<mask id="dvmask-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#000"/>`
-    + `<g filter="url(#darksoft-${id})">${dvs.replaceAll('fill="#4d4d4d"', 'fill="#fff"')}${lit}</g></mask></defs>`
-    + `<image href="${imgSrc(m.image)}" width="${W}" height="${H}" preserveAspectRatio="none" filter="url(#dvgray-${id})" mask="url(#dvmask-${id})" pointer-events="none"/>`;
-  darkCache = { key, html, gray };
-  return html;
+  return C.html || placeholder;
+}
+// A black-and-white copy of the map for darkvision, made once per map picture (until then the map is greyed live).
+const grayMaps = {};
+function grayMapUrl(id, redraw) {
+  const have = grayMaps[id]; if (have) return have.url;
+  const src = imgSrc(id); if (!src || /^data:image\/gif/.test(src)) return '';  // the picture isn't loaded yet
+  const rec = grayMaps[id] = { url: '' };
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const k = Math.min(1, 4096 / Math.max(im.naturalWidth, im.naturalHeight, 1)), w = Math.max(1, Math.round(im.naturalWidth * k)), h = Math.max(1, Math.round(im.naturalHeight * k));
+      const c = newCanvas(w, h), g = c.getContext('2d', { willReadFrequently: !canvasFilters() });
+      if (canvasFilters()) { g.filter = 'grayscale(1)'; g.drawImage(im, 0, 0, w, h); }
+      else {
+        g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h), p = d.data;
+        for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
+        g.putImageData(d, 0, 0);
+      }
+      c.toBlob(b => { if (!b) return; rec.url = URL.createObjectURL(b); if (redraw) redraw(); }, 'image/jpeg', 0.9);
+    } catch {}  // a picture the canvas may not read: keep greying it live
+  };
+  im.onerror = () => { delete grayMaps[id]; };
+  im.src = src;
+  return '';
+}
+// Darkness, coloured light and the darkvision grey for one map view; dvGraySvg gives the grey part (drawn lower down).
+const darkCaches = {};
+function dvGraySvg(m, dm, id) { darkSvg(m, dm, id); return (darkCaches[id] || {}).gray || ''; }
+function darkSvg(m, dm, id) {
+  const C = darkCaches[id] || (darkCaches[id] = { key: '', want: '', html: '', gray: '', urls: [] });
+  const L = lightView(m); if (!L || !L.on) { if (C.key || C.want) resetLayer(C); return ''; }
+  const vs = dvViewers(m, dm).map(v => [Math.round(v.x), Math.round(v.y), v.dv]);
+  const W = m.w || 1000, H = m.h || 1000, redraw = lightRedraw[dm ? 'dm' : 'pv'];
+  const grayUrl = vs.length && isAssetId(m.image) ? grayMapUrl(m.image, redraw) : '';
+  const key = JSON.stringify([dm, W, H, L.level, L.walls, L.src, L.px, vs, m.image, !!grayUrl]);
+  // Darkness: players see black, the GM a see-through shade. Soft edges: blurred by about a third of a square.
+  const op = dm ? (L.level === 'dim' ? 0.25 : 0.5) : (L.level === 'dim' ? 0.5 : 1), soft = Math.max(2, L.px * 5 * 0.35);
+  if (C.html && C.dims !== W + 'x' + H) resetLayer(C);  // another map: don't show the last one's light on it
+  C.dims = W + 'x' + H;
+  return bakeLayer(C, key, () => {
+    const dims = [], dvs = [], brights = [], lits = [], tints = [];
+    for (const [x, y, dv] of vs) {  // darkvision: seen as dim light, without colour
+      const R = dv * L.px, rays = litRays(L.walls || [], x, y, R);
+      dvs.push(rays.map(q => ({ x: x + Math.cos(q.a) * Math.min(q.r, R), y: y + Math.sin(q.a) * Math.min(q.r, R) })));
+    }
+    for (const s of L.src) {
+      const rb = (+s.b || 0) * L.px, rd = ((+s.b || 0) + (+s.d || 0)) * L.px; if (!(rd > 0)) continue;
+      const rays = litRays(L.walls || [], +s.x, +s.y, rd), at = R => rays.map(q => ({ x: +s.x + Math.cos(q.a) * Math.min(q.r, R), y: +s.y + Math.sin(q.a) * Math.min(q.r, R) }));
+      const reach = at(rd);
+      if (rd > rb) dims.push(reach);       // dim light: half as dark
+      if (vs.length) lits.push(reach);     // any light: colours show again
+      if (rb > 0) brights.push(at(rb));    // bright light: no darkness
+      const col = LIGHT_COLORS[s.c];
+      if (col) tints.push({ x: +s.x, y: +s.y, r: rd, col: col[1], pts: reach });  // a glow strongest at the source, fading to nothing at its reach
+    }
+    const canvases = {};
+    const P = softPlane(W, H, soft, g => { fillPolys(g, dims, '#808080'); fillPolys(g, dvs, '#b2b2b2'); fillPolys(g, brights, '#fff'); });
+    canvases.dark = planeCanvas(P, [0, 0, 0], v => op * (255 - v));
+    if (tints.length) {  // coloured light, laid over the map like a gel
+      const [w, h] = lightSize(W, H), c = newCanvas(w, h), g = c.getContext('2d', { willReadFrequently: !canvasFilters() });
+      g.setTransform(w / W, 0, 0, h / H, 0, 0);
+      for (const t of tints) {
+        const gr = g.createRadialGradient(t.x, t.y, 0, t.x, t.y, t.r), rgba = a => t.col + Math.round(a * 255).toString(16).padStart(2, '0');
+        gr.addColorStop(0, rgba(0.55)); gr.addColorStop(0.6, rgba(0.3)); gr.addColorStop(1, rgba(0));
+        g.save(); g.beginPath(); t.pts.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); g.clip(); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
+      }
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      let out = c; const s = soft * w / W;
+      if (canvasFilters()) { out = newCanvas(w, h); const g2 = out.getContext('2d'); g2.filter = `blur(${s.toFixed(2)}px)`; g2.drawImage(c, 0, 0); }
+      else { const d = g.getImageData(0, 0, w, h); for (let ch = 0; ch < 4; ch++) boxBlur3(d.data, w, h, s, ch); g.putImageData(d, 0, 0); }
+      canvases.tint = out;
+    }
+    const grayOn = dvs.length && isAssetId(m.image);
+    if (grayOn) {  // darkvision: where heroes see only by darkvision, the map in black and white
+      const G = softPlane(W, H, soft, g => { fillPolys(g, dvs, '#fff'); fillPolys(g, lits, '#000'); });
+      canvases.mask = planeCanvas(G, [255, 255, 255], v => v);
+    }
+    return { canvases, make: u => ({
+      html: imgTag(u.dark, W, H) + (u.tint ? imgTag(u.tint, W, H, ' style="mix-blend-mode:overlay"') : ''),
+      gray: !grayOn || !u.mask ? '' : `<defs>${grayUrl ? '' : `<filter id="dvgray-${id}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter>`}`
+        + `<mask id="dvmask-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">${imgTag(u.mask, W, H)}</mask></defs>`
+        + `<image href="${grayUrl || imgSrc(m.image)}" width="${W}" height="${H}" preserveAspectRatio="none"${grayUrl ? '' : ` filter="url(#dvgray-${id})"`} mask="url(#dvmask-${id})" pointer-events="none"/>` }) };
+  }, redraw, `<rect width="${W}" height="${H}" fill="#000" opacity="${op}" pointer-events="none"/>`);
 }
 // The GM's view of walls and lights while lighting is on (players never see these).
 // Walls (pink) and doors (orange; dashed when open) on the GM's screen: bold while editing them, faint otherwise.
@@ -3668,31 +3786,34 @@ function inSight(m, pt) {
   const S = m.sight; if (!S) return true;
   return sightViewers(m).some(v => Math.hypot(pt.x - v.x, pt.y - v.y) <= S.r && inCone(v, pt, S.sq) && !wallBetween(S.walls || [], v, pt));
 }
-let sightCache = { key: '', html: '' };
+const sightCaches = {};
 function sightSvg(m, id, dm) {
-  const S = m.sight; if (!S) return '';
+  const S = m.sight, C = sightCaches[id] || (sightCaches[id] = { key: '', want: '', html: '', urls: [] });
+  if (!S) { if (C.key || C.want) resetLayer(C); return ''; }
   const vs = sightViewers(m), W = m.w || 1000, H = m.h || 1000;
-  const key = JSON.stringify([id, dm, W, H, S, vs.map(v => [v.x, v.y, v.a || 0])]);
-  if (sightCache.key === key) return sightCache.html;
-  const poly = rs => rs.map(q => q.x.toFixed(1) + ',' + q.y.toFixed(1)).join(' ');
-  let seen = '';
-  const half = SIGHT_HALF * Math.PI / 180, rel = a => ((a % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-  for (const v of vs) {
-    // the cone: rays within 67.5° either side of the facing, from the hero's centre, cut off by walls
-    const th = (v.a || 0) * Math.PI / 180 - Math.PI / 2, walls = S.walls || [];
-    const rays = litRays(walls, v.x, v.y, S.r).filter(q => Math.abs(rel(q.a - th)) <= half)
-      .concat([th - half, th + half].map(a => ({ a, r: rayHit(walls, v.x, v.y, a, S.r) })))
-      .sort((p, q) => rel(p.a - th) - rel(q.a - th));
-    const pts = [{ x: v.x, y: v.y }, ...rays.map(q => ({ x: v.x + Math.cos(q.a) * Math.min(q.r, S.r), y: v.y + Math.sin(q.a) * Math.min(q.r, S.r) }))];
-    seen += `<polygon points="${poly(pts)}" fill="#000"/><circle cx="${v.x}" cy="${v.y}" r="${((S.sq || 50) * 0.75).toFixed(1)}" fill="#000"/>`;
-  }
-  const soft = Math.max(1.5, (S.sq || 50) * 0.15).toFixed(1);
-  const html = `<defs><filter id="sightsoft-${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feGaussianBlur stdDeviation="${soft}"/></filter>`
-    + `<mask id="sight-${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><g filter="url(#sightsoft-${id})">${seen}</g></mask></defs>`
-    + `<rect width="${W}" height="${H}" fill="${dm ? '#0d1424' : '#000'}" opacity="${dm ? 0.5 : 1}" mask="url(#sight-${id})" pointer-events="none"/>`;  // players: black
-  sightCache = { key, html };
-  return html;
+  const key = JSON.stringify([dm, W, H, S, vs.map(v => [v.x, v.y, v.a || 0])]);
+  // what no hero sees: black for players, a light shade for the GM
+  const a = dm ? 0.5 : 1, rgb = dm ? [13, 20, 36] : [0, 0, 0];
+  if (C.html && C.dims !== W + 'x' + H) resetLayer(C);
+  C.dims = W + 'x' + H;
+  return bakeLayer(C, key, () => {
+    const seen = [];
+    const half = SIGHT_HALF * Math.PI / 180, rel = a => ((a % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+    for (const v of vs) {
+      // the cone: rays within 67.5° either side of the facing, from the hero's centre, cut off by walls
+      const th = (v.a || 0) * Math.PI / 180 - Math.PI / 2, walls = S.walls || [];
+      const rays = litRays(walls, v.x, v.y, S.r).filter(q => Math.abs(rel(q.a - th)) <= half)
+        .concat([th - half, th + half].map(a => ({ a, r: rayHit(walls, v.x, v.y, a, S.r) })))
+        .sort((p, q) => rel(p.a - th) - rel(q.a - th));
+      const pts = [{ x: v.x, y: v.y }, ...rays.map(q => ({ x: v.x + Math.cos(q.a) * Math.min(q.r, S.r), y: v.y + Math.sin(q.a) * Math.min(q.r, S.r) }))];
+      seen.push(pts);
+      const r = (S.sq || 50) * 0.75, n = 24; seen.push(Array.from({ length: n }, (_, k) => ({ x: v.x + Math.cos(k / n * 2 * Math.PI) * r, y: v.y + Math.sin(k / n * 2 * Math.PI) * r })));
+    }
+    const P = softPlane(W, H, Math.max(1.5, (S.sq || 50) * 0.15), g => fillPolys(g, seen, '#fff'));
+    return { canvases: { sight: planeCanvas(P, rgb, v => a * (255 - v)) }, make: u => ({ html: imgTag(u.sight, W, H) }) };
+  }, lightRedraw[dm ? 'dm' : 'pv'], `<rect width="${W}" height="${H}" fill="rgb(${rgb})" opacity="${a}" pointer-events="none"/>`);
 }
+lightRedraw.pv = () => { const m = state.pvMapData; if (m && !$('#pvMap').hidden) $('#pvSvg').innerHTML = pvSvgHtml(m); };
 function pvSvgHtml(m) {
   const k = 1 / (pvViewer && pvViewer.s || 1), mine = state.me ? state.me.heroId : null;
   pvDrawnS = pvViewer ? pvViewer.s : 1;
