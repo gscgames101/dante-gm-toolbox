@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-123351"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-123351"><\/script>')</script>
+<script src="site.js?b=20261214-124203"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-124203"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -404,7 +404,11 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .login-go:disabled { opacity: .45; cursor: not-allowed; }
 /* who you're playing: in the top bar, beside the app's name */
 .pv-me { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 46%; padding-left: 12px; border-left: 1px solid var(--line); font-size: .92rem; }
-.pv-me-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-me-txt { display: flex; align-items: baseline; gap: .3em; min-width: 0; white-space: nowrap; overflow: hidden; padding: 2px 4px; margin: -2px -4px; }
+.pv-me-name, .pv-me-play { flex: none; }
+/* when room runs short (fitPvMe), the player's name and "as" go; the character's name stays, cut with … only if it must */
+.pv-me.tight .pv-me-name, .pv-me.tight .pv-me-play { display: none; }
+.pv-me-hero { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv-me b { color: var(--mine); }
 .pv-me-hero { font: inherit; font-weight: 700; color: var(--mine); background: none; border: 0; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .pv-me-hero:hover { background: var(--surface); text-decoration-style: solid; }
@@ -427,6 +431,11 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .pv-cs-res .pv-res-log { max-height: 6.5em; overflow-y: auto; }
 .pv-me .btn.pv-me-swap { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; width: 32px; min-height: 32px; }
 @media (max-width: 900px) { .pv-me-name, .pv-me-play { display: none; } }
+/* on the map, mid-size screens: the map's name stands in for the app title, so the character's name keeps its room */
+@media (max-width: 1200px) {
+  .app[data-role="player"]:has(#pvMe:not([hidden])):has(.player-view.map-mode) .brand h1 { display: none; }
+  .app[data-role="player"]:has(#pvMe:not([hidden])):has(.player-view.map-mode) .hdr-map { padding-left: 0; border-left: 0; color: var(--accent); }
+}
 @media (max-width: 640px) { .app[data-role="player"]:has(#pvMe:not([hidden])):not(:has(.player-view.map-mode)) .brand { display: none; } .pv-me { flex: 1; padding-left: 0; border-left: 0; } .app[data-role="player"]:has(.player-view.map-mode) .pv-me { display: none !important; } }
 :root { --mine: #b07800; } :root[data-theme="dark"] { --mine: #f0c040; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --mine: #f0c040; } }
@@ -1361,7 +1370,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-123351';
+const APP_BUILD = '20261214-124203';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -3203,6 +3212,13 @@ async function startJoin() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') seatHeartbeat(); });
   addEventListener('pagehide', () => { if (state.me) SITE.releaseSeat(code, state.me.heroId).catch(() => {}); });
 }
+function fitPvMe() {
+  const m = $('#pvMe'); if (!m || m.hidden) return;
+  const t = m.querySelector('.pv-me-txt'), h = $('#pvMeHero');
+  m.classList.remove('tight');
+  if (t.scrollWidth > t.clientWidth + 1 || h.scrollWidth > h.clientWidth + 1) m.classList.add('tight');
+}
+if (window.ResizeObserver && $('#pvMe')) { const ro = new ResizeObserver(() => fitPvMe()); ro.observe($('#pvMe')); document.querySelectorAll('header.top, header.top .brand').forEach(el => ro.observe(el)); }
 function seatHeartbeat() { if (state.me) SITE.seatSeen(SITE.linkCode(), state.me.heroId).catch(() => {}); }
 function renderJoin(err) {
   if (!err && (joinRoster === undefined || joinSeats === undefined)) return;  // wait for both
@@ -3215,7 +3231,7 @@ function renderJoin(err) {
   const now = state.me ? state.me.heroId : null;
   if (now && now !== before) seatHeartbeat();
   $('#pvMe').hidden = !state.me;
-  if (state.me) { $('#pvMeName').textContent = state.me.name; $('#pvMeHero').textContent = state.me.hero || '—'; $('#pvMeHero').title = LANG === 'pt' ? 'Abrir a ficha' : 'Open the character sheet'; document.querySelector('.pv-me-play').textContent = LANG === 'pt' ? 'como' : 'as'; }
+  if (state.me) { $('#pvMeName').textContent = state.me.name; $('#pvMeHero').textContent = state.me.hero || '—'; $('#pvMeHero').title = LANG === 'pt' ? 'Abrir a ficha' : 'Open the character sheet'; document.querySelector('.pv-me-play').textContent = LANG === 'pt' ? 'como' : 'as'; requestAnimationFrame(fitPvMe); }
   renderPvCs();
   if (now !== before) { renderPlayerView(state.pvLast || null); renderPvTools(); pvShareKey = 'null'; pvShareSoon(); if (state.pvMapData) renderPvTab(); }  // their hero's sight and darkvision
   view.hidden = !!state.me;
