@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-183146"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-183146"><\/script>')</script>
+<script src="site.js?b=20261214-191755"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-191755"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1184,7 +1184,19 @@ button.cb-pic { cursor: zoom-in; }
 .pv-init-txt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pv-init-txt span { font-size: .8rem; color: var(--muted); }
 .pv-init-txt span:empty { display: none; }
-.pv-init-sep { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; padding: 6px 2px 0; }
+.pv-init-sep { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; padding: 10px 2px 0; }
+.pv-init-sep:first-child { padding-top: 0; }
+.pv-init-sep.now { color: var(--turn); }
+.pv-init-card:has(.pv-init-rolls) { flex-wrap: wrap; }
+.pv-init-card.past { padding-block: 4px; }
+.pv-init-card.past .pv-init-pic { width: 30px; height: 30px; font-size: .85rem; }
+.pv-init-rolls { list-style: none; margin: 2px 0 2px 4px; padding: 0 0 0 10px; flex-basis: 100%; display: grid; gap: 4px; border-left: 2px solid var(--line); }
+.pv-ir { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: baseline; font-size: .82rem; line-height: 1.25; }
+.pv-ir .t { grid-row: span 2; font-family: var(--mono); font-size: 1.05rem; color: var(--ink); min-width: 2ch; text-align: right; }
+.pv-ir .l { overflow-wrap: anywhere; }
+.pv-ir .d { color: var(--muted); font-size: .74rem; overflow-wrap: anywhere; }
+.pv-ir.crit .t { color: var(--good); }
+.pv-ir.fumble .t { color: var(--bad); }
 .pv-map-body .pv-side-tab { display: flex; position: absolute; top: 0; bottom: 0; left: min(260px, 72vw); z-index: 5; border: 1px solid var(--line); border-radius: 0 var(--radius) var(--radius) 0; background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: 6px 0 18px #0008; }
 .pv-map-body .pv-side-tab[hidden] { display: none; }
 .pv-map-body.side-off .pv-side-tab { left: 0; border-radius: var(--radius) 0 0 var(--radius); box-shadow: none; }
@@ -1597,7 +1609,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-183146';
+const APP_BUILD = '20261214-191755';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -1758,7 +1770,7 @@ function renderPlayerView(d) {
   } else if (d) pvLastKey = '';  // a real update with no rolls yet: the next roll flashes
   $('#pvAt').hidden = !(d && d.at);
   if (d && d.at) $('#pvAt').textContent = 'Updated ' + new Date(d.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const rolls = allRolls.slice(1);
+  const rolls = allRolls.slice(1, 12);
   $('#pvRollsWrap').hidden = !rolls.length;
   $('#pvRolls').innerHTML = rolls.map(r => `
     <li class="pv-roll${picOf[r.who] ? ' has-pic' : ''}">
@@ -1817,17 +1829,34 @@ function renderPvSide() {
   const ti = list.findIndex(c => c.id === d.turnId), round = +d.round || 0;
   let next = -1;
   if (ti >= 0) for (let k = 1; k < list.length; k++) { const j = (ti + k) % list.length; if (!list[j].down) { next = j; break; } }
-  // in turn order from whoever's turn it is, with a line where the next round starts
-  const order = ti >= 0 ? [...list.keys()].slice(ti).concat([...list.keys()].slice(0, ti)) : [...list.keys()];
+  /* Round by round, newest on top. Each round lists everyone in turn order, each with the rolls they made in that
+     round under them (oldest first). Rolls from before round 1 (like initiative) sit at the bottom. */
+  const rolls = (Array.isArray(d.rolls) ? d.rolls : []).filter(r => r && r.who).slice().reverse();
+  const ofRound = k => rolls.filter(r => (+r.round || 0) === k);
+  const whose = (c, r) => r.cid ? r.cid === c.id : r.who === c.name;
+  const rollRow = r => `<li class="pv-ir${r.crit ? ' ' + r.crit : ''}"><b class="t">${+r.total}${r.crit === 'crit' ? ' ★' : ''}</b><span class="l no-tr">${esc(r.label)}</span>`
+    + `<span class="d no-tr">${esc(r.pretty)} → ${(r.rolls || []).map(n => +n).join(', ')}</span></li>`;
+  const card = (c, i, live, rs) => `<li class="pv-init-card${live && i === ti ? ' on' : ''}${c.down ? ' down' : ''}${isMine(c) ? ' mine' : ''}${live ? '' : ' past'}"${live && i === ti ? ' aria-current="true"' : ''}>`
+    + `<span class="pv-init-pic" aria-hidden="true">${isAssetId(c.img) ? `<img src="${imgSrc(isAssetId(c.thumb) ? c.thumb : c.img)}" alt="" loading="lazy" decoding="async">` : esc(c.name[0].toUpperCase())}</span>`
+    + `<span class="pv-init-txt"><b class="no-tr">${esc(c.name)}</b><span>${[isMine(c) ? (pt ? 'Você' : 'You') : c.pc ? 'PC' : '', c.down ? (pt ? 'Caído' : 'Down') : ''].filter(Boolean).join(' · ')}</span></span>`
+    + (live ? (i === ti ? '<span class="pv-tag">Now</span>' : i === next ? '<span class="pv-tag soft">Up next</span>' : '') : '')
+    + (rs.length ? `<ol class="pv-init-rolls">${rs.map(rollRow).join('')}</ol>` : '') + '</li>';
+  // one round: everyone in the fight, then anyone who rolled but has left it since
+  const section = (k, live, all) => {
+    const rs = ofRound(k), gone = [...new Set(rs.filter(r => !list.some(c => whose(c, r))).map(r => r.who))];
+    const people = all ? list.map((c, i) => card(c, i, live, rs.filter(r => whose(c, r))))
+      : list.map((c, i) => [c, i, rs.filter(r => whose(c, r))]).filter(x => x[2].length).map(([c, i, x]) => card(c, i, false, x));
+    return people.concat(gone.map(w => card({ id: '', name: w, img: '' }, -1, false, rs.filter(r => !list.some(c => whose(c, r)) && r.who === w)))).join('');
+  };
+  let html = '';
+  if (round) {
+    for (let k = round; k >= 1; k--) html += `<li class="pv-init-sep${k === round ? ' now' : ''}">${pt ? 'Rodada' : 'Round'} ${k}</li>` + section(k, k === round, true);
+    if (ofRound(0).length) html += `<li class="pv-init-sep">${pt ? 'Antes da luta' : 'Before the fight'}</li>` + section(0, false, false);
+  } else html = section(0, true, true);
+  const sc = el.querySelector('.pv-init-scroll'), top = sc ? sc.scrollTop : 0;  // updates keep the player's place in the history
   el.innerHTML = `<div class="pv-init-head"><h3>Initiative</h3>${round ? `<span class="pv-init-round">${pt ? 'Rodada' : 'Round'} <b>${round}</b></span>` : ''}</div>`
-    + '<div class="pv-init-scroll"><ol class="pv-init-grid">' + order.map(i => {
-      const c = list[i];
-      return (ti > 0 && i === 0 ? `<li class="pv-init-sep" aria-hidden="true">${pt ? 'Rodada' : 'Round'} ${round + 1}</li>` : '')
-        + `<li class="pv-init-card${i === ti ? ' on' : ''}${c.down ? ' down' : ''}${isMine(c) ? ' mine' : ''}"${i === ti ? ' aria-current="true"' : ''}>`
-        + `<span class="pv-init-pic" aria-hidden="true">${isAssetId(c.img) ? `<img src="${imgSrc(isAssetId(c.thumb) ? c.thumb : c.img)}" alt="" loading="lazy" decoding="async">` : esc(c.name[0].toUpperCase())}</span>`
-        + `<span class="pv-init-txt"><b class="no-tr">${esc(c.name)}</b><span>${[isMine(c) ? (pt ? 'Você' : 'You') : c.pc ? 'PC' : '', c.down ? (pt ? 'Caído' : 'Down') : ''].filter(Boolean).join(' · ')}</span></span>`
-        + (i === ti ? '<span class="pv-tag">Now</span>' : i === next ? '<span class="pv-tag soft">Up next</span>' : '') + '</li>';
-    }).join('') + '</ol></div>';
+    + `<div class="pv-init-scroll"><ol class="pv-init-grid">${html}</ol></div>`;
+  if (top) el.querySelector('.pv-init-scroll').scrollTop = top;
 }
 
 /* ---------- Dice and hero rolls (shared: the GM's hero card and the players' dice column) ----------
