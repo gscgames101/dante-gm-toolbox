@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-193415"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-193415"><\/script>')</script>
+<script src="site.js?b=20261214-200041"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-200041"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -997,7 +997,12 @@ button.cb-pic { cursor: zoom-in; }
   .mapsview { grid-template-columns: minmax(280px, 340px) auto 1fr; }
   .mapsview.list-off { grid-template-columns: auto 1fr; }
   .mapsview.list-off .map-list-pane { display: none !important; }
-  .mapsview .map-list-tab { display: flex; }
+  .mapsview.list-off.init-on { grid-template-columns: 280px auto 1fr; }
+  .map-side-tabs { display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--surface); }
+  .map-side-tabs .side-tab { display: flex; flex: 1; border-right: 0; }
+  .map-side-tabs .side-tab[hidden] { display: none; }
+  .map-side-tabs .side-tab + .side-tab { border-top: 1px solid var(--line); }
+  .map-side-tabs .side-tab[aria-expanded="true"] { color: var(--ink); background: var(--sunk); }
   .mapsview[data-mview] .map-list-pane { display: flex; border-right: 1px solid var(--line); }
   .mapsview[data-mview] .map-pane { display: flex; }
   .map-back { display: none !important; }
@@ -1007,7 +1012,7 @@ button.cb-pic { cursor: zoom-in; }
 .side-tab:hover { color: var(--ink); background: var(--sunk); }
 .side-tab svg { width: 20px; height: 20px; flex: none; }
 .side-tab-chev { font-size: 1.1rem; line-height: 1; }
-.mapsview.list-off .side-tab-chev { transform: scaleX(-1); }
+.map-side-tabs .side-tab[aria-expanded="false"] .side-tab-chev { transform: scaleX(-1); }
 .map-grid { display: grid; gap: 6px; padding-bottom: 20px; }
 .map-card { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; min-width: 0; width: 100%; }
 .map-card:hover { border-color: var(--muted); }
@@ -1022,12 +1027,13 @@ button.cb-pic { cursor: zoom-in; }
 .map-pane { flex-direction: column; min-height: 0; overflow: hidden; display: flex; }
 .map-placeholder { padding: 48px 24px; color: var(--muted); }
 /* GM map: the fight's turn order on the left (round by round, with rolls) and a monster's or hero's sheet on the right */
-.map-init, .map-sb { display: none; }
+.map-init, .map-sb, .map-side-tabs { display: none; }
 @media (min-width: 820px) {
   .mapsview .map-pane { flex-direction: row; }
+  .map-side-tabs { display: flex; }
   .map-pane > .map-placeholder, .map-pane > .map-work { flex: 1; min-width: 0; }
   .map-init:not([hidden]), .map-sb:not([hidden]) { display: flex; flex-direction: column; flex: none; min-height: 0; overflow: hidden; background: var(--bg); }
-  .map-init { width: 270px; border-right: 1px solid var(--line); }
+  .map-init { border-right: 1px solid var(--line); }
   .map-sb { width: clamp(300px, 28vw, 400px); border-left: 1px solid var(--line); }
 }
 .map-init-top { display: flex; align-items: center; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
@@ -1644,7 +1650,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-193415';
+const APP_BUILD = '20261214-200041';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -3032,7 +3038,8 @@ document.addEventListener('click', async ev => {
     }
     case 'walls-clear': { const m = curMap(); if (m && (wallsOf(m).w.length || wallsOf(m).d.length)) { changeWalls(() => ({ w: [], d: [] })); toast('Walls cleared. Undo brings them back.'); } break; }
     case 'light-remove': { const id = state.selLight; state.selLight = null; changeLight(L => ({ ...L, lights: L.lights.filter(x => x.id !== id) })); break; }
-    case 'maplist-toggle': setMapListOff(!$('#mapsView').classList.contains('list-off')); break;
+    case 'maplist-toggle': setMapSide($('#mapListTab').getAttribute('aria-expanded') === 'true' ? 'none' : 'list'); break;
+    case 'mapinit-toggle': setMapSide(state.mapSide === 'init' ? 'none' : 'init'); break;
     case 'map-fit': if (dmViewer) dmViewer.fit(); break;
     case 'grid-toggle': case 'grid-snap': case 'grid-adjust': case 'grid-remove': case 'grid-snap-all': gridAction(t.dataset.act); break;
     case 'mark-cancel': $('#markSheet').hidden = true; state.markEditing = null; break;
