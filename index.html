@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261211-192312"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261211-192312"><\/script>')</script>
+<script src="site.js?b=20261214-121549"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-121549"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -402,8 +402,13 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .join-hero:disabled { opacity: .5; cursor: not-allowed; }
 .join-taken { font-size: .8rem; color: var(--muted); }
 .login-go:disabled { opacity: .45; cursor: not-allowed; }
-.pv-me { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+/* who you're playing: in the top bar, beside the app's name */
+.pv-me { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; padding-left: 12px; border-left: 1px solid var(--line); font-size: .92rem; }
+.pv-me-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv-me b { color: var(--mine); }
+.pv-me .btn { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 900px) { .pv-me-name, .pv-me-play { display: none; } .pv-me-lbl { display: none; } .pv-me .btn { padding-inline: 8px; } }
+@media (max-width: 640px) { .app[data-role="player"]:has(#pvMe:not([hidden])):not(:has(.player-view.map-mode)) .brand { display: none; } .pv-me { flex: 1; padding-left: 0; border-left: 0; } .app[data-role="player"]:has(.player-view.map-mode) .pv-me { display: none !important; } }
 :root { --mine: #b07800; } :root[data-theme="dark"] { --mine: #f0c040; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --mine: #f0c040; } }
 .pv.mine { box-shadow: inset 5px 0 0 var(--mine); }
@@ -1053,6 +1058,7 @@ button.cb-pic { cursor: zoom-in; }
       <span class="sync" id="sync" data-state="idle">Connecting…</span>
       <b class="pv-hdr hdr-map" id="pvMapName" hidden></b>
     </div>
+    <div class="pv-hdr pv-me" id="pvMe" hidden><span class="pv-me-txt"><b class="no-tr pv-me-name" id="pvMeName"></b> <span class="pv-me-play">playing</span> <b class="no-tr" id="pvMeHero"></b></span><button type="button" class="btn small ghost" data-act="pv-change" aria-label="Change character" title="Change character"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span class="pv-me-lbl">Change character</span></button></div>
     <div class="pv-hdr pv-switch" id="pvSwitch" hidden>
       <div class="seg" role="group" aria-label="What to show">
         <button type="button" data-pvtab="init" aria-pressed="true">Initiative</button>
@@ -1135,7 +1141,6 @@ button.cb-pic { cursor: zoom-in; }
         <span>This is what your players see.</span>
         <button type="button" class="btn small" data-act="pv-exit">Back to DM view</button>
       </div>
-      <div class="pv-me" id="pvMe" hidden><span><b class="no-tr" id="pvMeName"></b> <span>playing</span> <b class="no-tr" id="pvMeHero"></b></span><button type="button" class="btn small ghost" data-act="pv-change">Change character</button></div>
       <div class="pv-cols">
         <div class="pv-col pv-col-list">
           <div class="pv-top">
@@ -1327,7 +1332,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261211-192312';
+const APP_BUILD = '20261214-121549';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
