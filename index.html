@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-124203"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-124203"><\/script>')</script>
+<script src="site.js?b=20261214-125251"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-125251"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -416,6 +416,7 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .pv-cs .sheet-in { max-width: 560px; display: flex; flex-direction: column; min-height: 100%; padding-bottom: 0; }
 #pvCsBody { flex: 1; display: flex; flex-direction: column; gap: 14px; }
 .pv-cs-top { display: flex; align-items: center; gap: 14px; }
+.pv-cs-top[hidden] { display: none; }
 .pv-cs-top .avatar.big { width: 72px; height: 72px; font-size: 1.6rem; flex: none; }
 .pv-cs-id { min-width: 0; display: grid; gap: 4px; }
 .pv-cs-id > b { font-family: var(--display); font-weight: 400; font-size: 1.5rem; color: var(--mine); overflow-wrap: anywhere; line-height: 1.1; }
@@ -426,6 +427,12 @@ textarea { resize: vertical; min-height: 76px; line-height: 1.4; }
 .pv-cs-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pv-cs-bar .pv-dice-modes { flex: 1 1 260px; }
 .pv-cs-mine { display: grid; gap: 10px; }
+.pv-prof { display: grid; gap: 10px; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.pv-prof-pic { display: flex; align-items: center; gap: 12px; }
+.pv-prof-pic .avatar.big { width: 72px; height: 72px; font-size: 1.6rem; flex: none; }
+.pv-prof-pic-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.pv-prof-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pv-prof input { width: 100%; min-height: 40px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
 .pv-cs-res { position: sticky; bottom: 0; margin: auto -16px 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--surface); }
 .pv-cs-res .hint { margin: 0; }
 .pv-cs-res .pv-res-log { max-height: 6.5em; overflow-y: auto; }
@@ -1370,7 +1377,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-124203';
+const APP_BUILD = '20261214-125251';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -1710,6 +1717,39 @@ function pvMyRolls() {
   if (pend && pend.at <= at) state.pvRollsPend = null;
   return cleanRolls(h && h.rolls);
 }
+function pvMyHero() {
+  const h = pvHeroRoster() || {}, pend = state.pvRollsPend, at = +h.rollsAt || 0;
+  const out = { name: h.name || (state.me && state.me.hero) || '', ac: h.ac || null, dv: +h.dv || 0, img: h.img || '', thumb: h.thumb || '', pic: '' };
+  if (pend && pend.prof && pend.hero === (state.me && state.me.heroId) && pend.at > at) {
+    const p = pend.prof;
+    if (p.name) out.name = p.name;
+    if ('ac' in p) out.ac = p.ac || null;
+    if ('dv' in p) out.dv = p.dv;
+    if (p.pic === '') { out.img = ''; out.thumb = ''; } else if (p.pic) out.pic = p.pic;
+  }
+  return out;
+}
+/* the character's picture: a just-picked one (data URL) first, then the stored one */
+function pvHeroPic(hh, name, pic) {
+  const src = pic !== undefined ? pic : hh.pic;
+  if (src) return `<img src="${esc(src)}" alt="">`;
+  if (src !== '' && isAssetId(hh.img)) return `<img src="${imgSrc(isAssetId(hh.thumb) ? hh.thumb : hh.img)}" alt="" decoding="async">`;
+  return esc((name || '?')[0].toUpperCase());
+}
+/* players' picture: shrunk on their device (max 480px) so it fits in their seat; the GM's app stores it */
+async function pvShrinkPic(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file); }
+  catch { bmp = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
+  for (const [max, q] of [[480, 0.82], [360, 0.75], [256, 0.7]]) {
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    let url = c.toDataURL('image/webp', q); if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', q);
+    if (url.length < 400000) return url;
+  }
+  throw new Error('too_big');
+}
 function pvMySaves() {
   const h = pvHeroRoster(), at = h ? +h.rollsAt || 0 : 0, pend = state.pvRollsPend;
   if (pend && pend.hero === (state.me && state.me.heroId) && pend.at > at && pend.saves) return pend.saves;
@@ -1753,10 +1793,18 @@ function renderPvDice(force) {
   const sc = el.querySelector('.pv-dice-scroll'); if (sc) sc.scrollTop = top;
 }
 /* The hero's own rolls (saving throws, attacks, ability rolls), shared by the dice column and the character sheet. */
-function pvMineHtml(edId) {
+function pvMineHtml(edId, full) {
   const mine = pvMyRolls(), saves = pvMySaves(), hero = pvHeroRoster();
   if (!state.me) return '<p class="hint pv-dice-note">Join the table with a hero to use their rolls.</p>';
-  if (state.pvRollsEdit) return `<div class="rolls-ed" id="${edId}"><span class="pv-sub">Saving throws</span>${savesEdHtml(saves)}<span class="pv-sub">Attacks and ability rolls</span>${rollsEdHtml(mine)}</div><p class="err pv-rolls-err" hidden></p>
+  const me = full ? pvMyHero() : null, picNow = me ? (state.pvEdPic !== undefined ? state.pvEdPic : me.pic) : '';
+  const prof = me ? `<div class="pv-prof">
+      <div class="pv-prof-pic"><span class="avatar big" id="pvProfAv">${pvHeroPic(me, me.name, state.pvEdPic)}</span>
+        <div class="pv-prof-pic-btns"><button type="button" class="btn small" data-act="pv-pic">${picNow || (picNow !== '' && state.pvEdPic !== '' && isAssetId(me.img)) ? 'Change picture' : 'Choose picture'}</button>${picNow || (state.pvEdPic !== '' && isAssetId(me.img)) ? '<button type="button" class="btn small ghost" data-act="pv-pic-del">Remove picture</button>' : ''}</div>
+        <input type="file" accept="image/*" id="pvPicIn" hidden></div>
+      <label class="field"><span class="lbl">Name</span><input class="pv-prof-name" type="text" maxlength="40" value="${esc(me.name)}"></label>
+      <div class="pv-prof-row"><label class="field"><span class="lbl">AC</span><input class="pv-prof-ac" type="text" maxlength="8" inputmode="numeric" value="${esc(me.ac || '')}"></label><label class="field"><span class="lbl">Darkvision (ft)</span><input class="pv-prof-dv" type="number" min="0" max="300" step="5" inputmode="numeric" value="${me.dv || 0}"></label></div>
+    </div>` : '';
+  if (state.pvRollsEdit) return `<div class="rolls-ed" id="${edId}">${prof}<span class="pv-sub">Saving throws</span>${savesEdHtml(saves)}<span class="pv-sub">Attacks and ability rolls</span>${rollsEdHtml(mine)}</div><p class="err pv-rolls-err" hidden></p>
       <div class="pv-pool-btns"><button type="button" class="btn small" data-act="pv-rolls-cancel">Cancel</button><button type="button" class="btn small primary" data-act="pv-rolls-save" data-ed="${edId}">Save</button></div>`;
   return `<div class="pv-saves"><span class="pv-sub">Saving throws</span><div class="pv-saves-grid">${ABIL.map(a => `<button type="button" class="btn small" data-act="pv-save" data-save="${a}"><span>${a.toUpperCase()}</span> <b>${sgn(saves[a])}</b></button>`).join('')}</div></div>`
     + (mine.length ? `<span class="pv-sub">Attacks and ability rolls</span><ol class="pv-roll-list">${mine.map((r, i) => `<li class="pv-roll-card"><b class="no-tr">${esc(r.name)}</b><div class="pv-roll-btns">${r.k === 'atk'
@@ -1778,16 +1826,28 @@ function renderPvCs(force) {
   const sh = $('#pvCharSheet'); if (!sh || sh.hidden) return;
   if (!state.me) { closePvCs(); return; }
   if (state.pvRollsEdit && !force && sh.querySelector('.rolls-ed')) return;  // don't wipe what they're typing
-  const h = pvHeroRoster() || {}, pt = LANG === 'pt', name = h.name || state.me.hero || '';
+  const h = pvMyHero(), pt = LANG === 'pt', name = h.name;
   const facts = [h.ac ? `<span><b>${pt ? 'CA' : 'AC'}</b> ${esc(h.ac)}</span>` : '', h.dv ? `<span><b>${pt ? 'Visão no escuro' : 'Darkvision'}</b> ${esc(h.dv)} ${pt ? 'pés' : 'ft'}</span>` : ''].filter(Boolean).join('');
-  $('#pvCsBody').innerHTML = `<div class="pv-cs-top"><span class="avatar big">${isAssetId(h.img) ? `<img src="${imgSrc(isAssetId(h.thumb) ? h.thumb : h.img)}" alt="" decoding="async">` : esc((name || '?')[0].toUpperCase())}</span>
+  $('#pvCsBody').innerHTML = `<div class="pv-cs-top"${state.pvRollsEdit ? ' hidden' : ''}><span class="avatar big">${pvHeroPic(h, name)}</span>
       <div class="pv-cs-id"><b class="no-tr">${esc(name)}</b><span class="no-tr pv-cs-player">${esc(state.me.name)}</span>${facts ? `<div class="pv-cs-facts no-tr">${facts}</div>` : ''}</div></div>
     ${state.pvRollsEdit ? '' : `<div class="pv-cs-bar">${pvModesHtml()}${pvVisHtml()}</div>`}
-    <div class="pv-cs-mine">${pvMineHtml('pvCsEd')}</div>
+    <div class="pv-cs-mine">${pvMineHtml('pvCsEd', true)}</div>
     ${state.pvRollsEdit ? '' : `<div class="pv-cs-res" aria-live="polite">${pvResHtml()}</div>`}`;
 }
 function openPvCs() { if (!state.me) return; $('#pvCharSheet').hidden = false; renderPvCs(true); }
 function closePvCs() { const sh = $('#pvCharSheet'); if (!sh || sh.hidden) return; sh.hidden = true; if (state.pvRollsEdit) { state.pvRollsEdit = false; renderPvDice(true); } }
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'pvPicIn') return;
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  const pt = LANG === 'pt';
+  if (!f.type.startsWith('image/')) { toast(pt ? 'Esse arquivo não é uma imagem.' : 'That file isn’t a picture.'); return; }
+  try {
+    state.pvEdPic = await pvShrinkPic(f);
+    const av = $('#pvProfAv'); if (av) av.innerHTML = `<img src="${esc(state.pvEdPic)}" alt="">`;
+    const b = document.querySelector('[data-act="pv-pic"]'); if (b) b.textContent = pt ? 'Trocar imagem' : 'Change picture';
+    if (!document.querySelector('[data-act="pv-pic-del"]') && b) b.insertAdjacentHTML('afterend', `<button type="button" class="btn small ghost" data-act="pv-pic-del">${pt ? 'Remover imagem' : 'Remove picture'}</button>`);
+  } catch { toast(pt ? 'Não foi possível usar essa imagem. Tente outra.' : 'Couldn’t use that picture. Try another one.'); }
+});
 function pvDiceRedraw(force) { renderPvDice(force); renderPvCs(force); }
 function pvRoll(expr, label, src, crit) {
   const r = rollText(expr, state.pvMode, crit); if (!r) return;
@@ -1834,16 +1894,26 @@ function pvDiceAction(act, t) {
     }
     case 'pv-cs': openPvCs(); return;
     case 'pv-cs-close': closePvCs(); return;
-    case 'pv-rolls-edit': state.pvRollsEdit = true; pvDiceRedraw(true); return;
-    case 'pv-rolls-cancel': state.pvRollsEdit = false; pvDiceRedraw(true); return;
+    case 'pv-rolls-edit': state.pvRollsEdit = true; state.pvEdPic = undefined; pvDiceRedraw(true); return;
+    case 'pv-rolls-cancel': state.pvRollsEdit = false; state.pvEdPic = undefined; pvDiceRedraw(true); return;
+    case 'pv-pic': { const i = $('#pvPicIn'); if (i) i.click(); return; }
+    case 'pv-pic-del': { state.pvEdPic = ''; const av = $('#pvProfAv'); if (av) av.innerHTML = pvHeroPic(pvMyHero(), str((document.querySelector('.pv-prof-name') || {}).value) || pvMyHero().name, ''); t.remove(); const b = document.querySelector('[data-act="pv-pic"]'); if (b) b.textContent = pt ? 'Escolher imagem' : 'Choose picture'; return; }
     case 'pv-rolls-save': {
       const ed = document.getElementById(t.dataset.ed) || $('#pvRollsEd'); if (!ed) return;
       const res = readRollsEd(ed);
       if (res.err) { const e = ed.parentElement.querySelector('.pv-rolls-err'); if (e) { e.textContent = res.err; e.hidden = false; } return; }
       if (!state.me || !SITE || !SITE.seatRolls) { state.pvRollsEdit = false; pvDiceRedraw(true); return; }
-      const at = Date.now(), hero = state.me.heroId, saves = readSavesEd(ed);
-      state.pvRollsPend = { list: res.list, saves, at, hero }; state.pvRollsEdit = false;
-      SITE.seatRolls(SITE.linkCode(), hero, { list: res.list, saves, at }).catch(err => { console.warn('seatRolls failed', err); state.pvRollsPend = null; pvDiceRedraw(true); toast(pt ? 'Não foi possível salvar as rolagens. Verifique a conexão.' : 'Couldn’t save the rolls. Check your connection.'); });
+      const at = Date.now(), hero = state.me.heroId, saves = readSavesEd(ed), send = { list: res.list, saves, at };
+      let prof = null;
+      if (ed.querySelector('.pv-prof')) {
+        const nm = str(ed.querySelector('.pv-prof-name').value).slice(0, 40);
+        if (!nm) { const e = ed.parentElement.querySelector('.pv-rolls-err'); if (e) { e.textContent = pt ? 'Dê um nome ao personagem.' : 'Give your character a name.'; e.hidden = false; } ed.querySelector('.pv-prof-name').focus(); return; }
+        prof = { name: nm, ac: str(ed.querySelector('.pv-prof-ac').value).slice(0, 8), dv: clampInt(ed.querySelector('.pv-prof-dv').value, 0, 300) };
+        if (state.pvEdPic !== undefined) prof.pic = state.pvEdPic;
+        Object.assign(send, prof);
+      }
+      state.pvRollsPend = { list: res.list, saves, at, hero, prof }; state.pvRollsEdit = false; state.pvEdPic = undefined;
+      SITE.seatRolls(SITE.linkCode(), hero, send).catch(err => { console.warn('seatRolls failed', err); state.pvRollsPend = null; pvDiceRedraw(true); toast(pt ? 'Não foi possível salvar as rolagens. Verifique a conexão.' : 'Couldn’t save the rolls. Check your connection.'); });
       pvDiceRedraw(true); return;
     }
   }
@@ -2197,7 +2267,7 @@ document.addEventListener('click', async ev => {
       if (state.pvSideOpen && state.pvDiceOpen && matchMedia('(max-width: 640px)').matches) { state.pvDiceOpen = false; renderPvDice(); }
       break;
     case 'pv-dice': case 'pv-dtab': case 'pv-priv': case 'pv-mode': case 'pv-die': case 'pv-mod': case 'pv-pool-clear': case 'pv-pool-roll':
-    case 'pv-myroll': case 'pv-save': case 'pv-cs': case 'pv-cs-close': case 'pv-rolls-edit': case 'pv-rolls-cancel': case 'pv-rolls-save': pvDiceAction(t.dataset.act, t); break;
+    case 'pv-myroll': case 'pv-save': case 'pv-cs': case 'pv-cs-close': case 'pv-pic': case 'pv-pic-del': case 'pv-rolls-edit': case 'pv-rolls-cancel': case 'pv-rolls-save': pvDiceAction(t.dataset.act, t); break;
     case 'rolls-add': case 'rolls-del': rollsEdAction(t.dataset.act, t); break;
     case 'fullscreen': toggleFullscreen(); break;
     case 'dm-signin': loginStart('gm'); break;
