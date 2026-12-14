@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-202016"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-202016"><\/script>')</script>
+<script src="site.js?b=20261214-202528"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-202528"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1034,9 +1034,9 @@ button.cb-pic { cursor: zoom-in; }
   .map-pane > .map-placeholder, .map-pane > .map-work { flex: 1; min-width: 0; }
   .map-init:not([hidden]), .map-sb:not([hidden]) { display: flex; flex-direction: column; flex: none; min-height: 0; overflow: hidden; background: var(--bg); }
   .map-init { border-right: 1px solid var(--line); }
-  /* the sheet floats over the map's right side (the map keeps its full size underneath) */
+  /* the sheet floats over the middle of the map (the map keeps its full size underneath) */
   .mapsview .map-pane { position: relative; }
-  .map-sb:not([hidden]) { position: absolute; top: 12px; right: 12px; bottom: 12px; z-index: 25; width: clamp(300px, 28vw, 400px);
+  .map-sb:not([hidden]) { position: absolute; top: 16px; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 25; width: min(720px, calc(100% - 48px));
     border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 30px #000a; background: color-mix(in srgb, var(--bg) 96%, transparent); }
 }
 .map-init-top { display: flex; align-items: center; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
@@ -1653,7 +1653,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-202016';
+const APP_BUILD = '20261214-202528';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
