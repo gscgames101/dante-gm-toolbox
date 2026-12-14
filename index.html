@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-191755"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-191755"><\/script>')</script>
+<script src="site.js?b=20261214-193415"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-193415"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1021,6 +1021,41 @@ button.cb-pic { cursor: zoom-in; }
 .live-tag { font-size: .7rem; font-weight: 700; letter-spacing: .08em; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }
 .map-pane { flex-direction: column; min-height: 0; overflow: hidden; display: flex; }
 .map-placeholder { padding: 48px 24px; color: var(--muted); }
+/* GM map: the fight's turn order on the left (round by round, with rolls) and a monster's or hero's sheet on the right */
+.map-init, .map-sb { display: none; }
+@media (min-width: 820px) {
+  .mapsview .map-pane { flex-direction: row; }
+  .map-pane > .map-placeholder, .map-pane > .map-work { flex: 1; min-width: 0; }
+  .map-init:not([hidden]), .map-sb:not([hidden]) { display: flex; flex-direction: column; flex: none; min-height: 0; overflow: hidden; background: var(--bg); }
+  .map-init { width: 270px; border-right: 1px solid var(--line); }
+  .map-sb { width: clamp(300px, 28vw, 400px); border-left: 1px solid var(--line); }
+}
+.map-init-top { display: flex; align-items: center; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
+.map-init-top .round { flex: 1; display: flex; align-items: baseline; gap: 6px; }
+.map-init-top .btn { white-space: nowrap; padding-inline: 10px; }
+.map-init .pv-init-scroll { padding-top: 10px; }
+.map-init .pv-init-grid { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.pv-init-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.pv-init-open:hover b { text-decoration: underline; }
+.pv-init-card.hid { border-style: dashed; }
+.map-init .pv-init-card { flex-wrap: wrap; }
+.pv-init-card .mi-hp { flex-basis: 100%; display: grid; gap: 4px; }
+.pv-init-card .mi-hp .hp-pill { justify-self: start; }
+.pv-init-card .cb-hp { flex-wrap: wrap; }
+.pv-ir-tag { font-style: normal; font-size: .7rem; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+.map-sb-top { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.map-sb-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.05rem; }
+.map-sb-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 20px; }
+.hq { display: grid; gap: 10px; }
+.hq-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; }
+.hq-box { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 6px 8px; display: grid; gap: 2px; text-align: center; }
+.hq-box > span { font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.hq-box > b { font-size: 1.1rem; }
+.hq-abil { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.hq h4 { margin: 4px 0 0; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.hq-list { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .9rem; }
+.hq-list .roll { margin-left: 2px; }
+.hq-atk { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .map-work { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .map-work[hidden] { display: none; }
 .map-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 10px 6px; }
@@ -1609,7 +1644,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-191755';
+const APP_BUILD = '20261214-193415';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -1829,18 +1864,32 @@ function renderPvSide() {
   const ti = list.findIndex(c => c.id === d.turnId), round = +d.round || 0;
   let next = -1;
   if (ti >= 0) for (let k = 1; k < list.length; k++) { const j = (ti + k) % list.length; if (!list[j].down) { next = j; break; } }
-  /* Round by round, newest on top. Each round lists everyone in turn order, each with the rolls they made in that
-     round under them (oldest first). Rolls from before round 1 (like initiative) sit at the bottom. */
-  const rolls = (Array.isArray(d.rolls) ? d.rolls : []).filter(r => r && r.who).slice().reverse();
+  const html = initRoundsHtml({ list, rolls: d.rolls, round, ti, next, isMine, pt });
+  const sc = el.querySelector('.pv-init-scroll'), top = sc ? sc.scrollTop : 0;  // updates keep the player's place in the history
+  el.innerHTML = `<div class="pv-init-head"><h3>Initiative</h3>${round ? `<span class="pv-init-round">${pt ? 'Rodada' : 'Round'} <b>${round}</b></span>` : ''}</div>`
+    + `<div class="pv-init-scroll"><ol class="pv-init-grid">${html}</ol></div>`;
+  if (top) el.querySelector('.pv-init-scroll').scrollTop = top;
+}
+/* Round by round, newest on top. Each round lists everyone in turn order, each with the rolls they made in that round
+   under them (oldest first). Rolls from before round 1 (like initiative) sit at the bottom.
+   o = {list, rolls (newest first), round, ti (whose turn, index), next, isMine, pt}; the GM's map adds
+   gm: true (cards open the sheet), sub(c) for more under the name, extra(c, live) for the card's foot, and private rolls. */
+function initRoundsHtml(o) {
+  const { list, round, ti, next, isMine, pt } = o;
+  const rolls = (Array.isArray(o.rolls) ? o.rolls : []).filter(r => r && r.who).slice().reverse();
   const ofRound = k => rolls.filter(r => (+r.round || 0) === k);
   const whose = (c, r) => r.cid ? r.cid === c.id : r.who === c.name;
-  const rollRow = r => `<li class="pv-ir${r.crit ? ' ' + r.crit : ''}"><b class="t">${+r.total}${r.crit === 'crit' ? ' ★' : ''}</b><span class="l no-tr">${esc(r.label)}</span>`
+  const rollRow = r => `<li class="pv-ir${r.crit ? ' ' + r.crit : ''}"><b class="t">${+r.total}${r.crit === 'crit' ? ' ★' : ''}</b><span class="l"><span class="no-tr">${esc(r.label)}</span>${r.priv ? ` <i class="pv-ir-tag">${pt ? 'privada' : 'private'}</i>` : ''}</span>`
     + `<span class="d no-tr">${esc(r.pretty)} → ${(r.rolls || []).map(n => +n).join(', ')}</span></li>`;
-  const card = (c, i, live, rs) => `<li class="pv-init-card${live && i === ti ? ' on' : ''}${c.down ? ' down' : ''}${isMine(c) ? ' mine' : ''}${live ? '' : ' past'}"${live && i === ti ? ' aria-current="true"' : ''}>`
-    + `<span class="pv-init-pic" aria-hidden="true">${isAssetId(c.img) ? `<img src="${imgSrc(isAssetId(c.thumb) ? c.thumb : c.img)}" alt="" loading="lazy" decoding="async">` : esc(c.name[0].toUpperCase())}</span>`
-    + `<span class="pv-init-txt"><b class="no-tr">${esc(c.name)}</b><span>${[isMine(c) ? (pt ? 'Você' : 'You') : c.pc ? 'PC' : '', c.down ? (pt ? 'Caído' : 'Down') : ''].filter(Boolean).join(' · ')}</span></span>`
-    + (live ? (i === ti ? '<span class="pv-tag">Now</span>' : i === next ? '<span class="pv-tag soft">Up next</span>' : '') : '')
-    + (rs.length ? `<ol class="pv-init-rolls">${rs.map(rollRow).join('')}</ol>` : '') + '</li>';
+  const card = (c, i, live, rs) => {
+    const who = `<span class="pv-init-pic" aria-hidden="true">${isAssetId(c.img) ? `<img src="${imgSrc(isAssetId(c.thumb) ? c.thumb : c.img)}" alt="" loading="lazy" decoding="async">` : esc(c.name[0].toUpperCase())}</span>`
+      + `<span class="pv-init-txt"><b class="no-tr">${esc(c.name)}</b><span>${[isMine(c) ? (pt ? 'Você' : 'You') : c.pc ? 'PC' : '', c.down ? (pt ? 'Caído' : 'Down') : '', c.hidden ? (pt ? 'Oculto' : 'Hidden') : ''].filter(Boolean).join(' · ')}</span>${o.sub && live ? o.sub(c) : ''}</span>`;
+    return `<li class="pv-init-card${live && i === ti ? ' on' : ''}${c.down ? ' down' : ''}${isMine(c) ? ' mine' : ''}${live ? '' : ' past'}${c.hidden ? ' hid' : ''}"${live && i === ti ? ' aria-current="true"' : ''}>`
+      + (o.gm && c.id ? `<button type="button" class="pv-init-open" data-mi="${esc(c.id)}" title="${pt ? 'Abrir a ficha' : 'Open the sheet'}">${who}</button>` : who)
+      + (live ? (i === ti ? '<span class="pv-tag">Now</span>' : i === next ? '<span class="pv-tag soft">Up next</span>' : '') : '')
+      + (o.extra && c.id ? o.extra(c, live) : '')
+      + (rs.length ? `<ol class="pv-init-rolls">${rs.map(rollRow).join('')}</ol>` : '') + '</li>';
+  };
   // one round: everyone in the fight, then anyone who rolled but has left it since
   const section = (k, live, all) => {
     const rs = ofRound(k), gone = [...new Set(rs.filter(r => !list.some(c => whose(c, r))).map(r => r.who))];
@@ -1853,10 +1902,7 @@ function renderPvSide() {
     for (let k = round; k >= 1; k--) html += `<li class="pv-init-sep${k === round ? ' now' : ''}">${pt ? 'Rodada' : 'Round'} ${k}</li>` + section(k, k === round, true);
     if (ofRound(0).length) html += `<li class="pv-init-sep">${pt ? 'Antes da luta' : 'Before the fight'}</li>` + section(0, false, false);
   } else html = section(0, true, true);
-  const sc = el.querySelector('.pv-init-scroll'), top = sc ? sc.scrollTop : 0;  // updates keep the player's place in the history
-  el.innerHTML = `<div class="pv-init-head"><h3>Initiative</h3>${round ? `<span class="pv-init-round">${pt ? 'Rodada' : 'Round'} <b>${round}</b></span>` : ''}</div>`
-    + `<div class="pv-init-scroll"><ol class="pv-init-grid">${html}</ol></div>`;
-  if (top) el.querySelector('.pv-init-scroll').scrollTop = top;
+  return html;
 }
 
 /* ---------- Dice and hero rolls (shared: the GM's hero card and the players' dice column) ----------
@@ -2750,7 +2796,7 @@ document.addEventListener('click', async ev => {
     if (t.closest('#initSbBody, #sbSheetBody')) {
       const c = encFind(t.closest('#sbSheetBody') ? state.sheetId : (state.encSel && encFind(state.encSel) ? state.encSel : state.enc.turnId));
       if (c && c.kind === 'monster') who = c.name;
-    }
+    } else if (t.closest('#mapSb')) { const c = encFind(state.mapSbFor); if (c) who = c.name; }
     doRoll(t.dataset.roll, label, who);
     return;
   }
@@ -2881,6 +2927,8 @@ document.addEventListener('click', async ev => {
   if (t.dataset.cbHeal) return changeHp(t.dataset.cbHeal, 'heal', t.closest('.cb-hp').querySelector('input'));
   if (t.dataset.cbFull) return changeHp(t.dataset.cbFull, 'full');
   if (t.dataset.cbDel) return removeFromFight(t.dataset.cbDel);
+  if (t.dataset.mi) { state.mapSbFor = state.mapSbFor === t.dataset.mi ? '' : t.dataset.mi; renderMapSb(true); return; }
+  if (t.dataset.miHp) { state.hpOpen = state.hpOpen === t.dataset.miHp ? null : t.dataset.miHp; renderEncounter(); if (state.hpOpen) { const i = document.getElementById('amt-map-' + state.hpOpen); if (i) i.focus(); } return; }
   // player groups
   if (t.dataset.grpAdd) return startGroupInit(t.dataset.grpAdd);
   if (t.dataset.grpEdit) { $('#grpSheet').hidden = true; state.heroGroup = t.dataset.grpEdit; ls.set('pb-hgroup', state.heroGroup); setTab('heroes'); return; }  // groups are edited in the Heroes tab
@@ -2915,6 +2963,8 @@ document.addEventListener('click', async ev => {
     case 'turn-next': moveTurn(1); break;
     case 'send-rolls': clearTimeout(playersTimer); publishPlayers(); break;
     case 'turn-prev': moveTurn(-1); break;
+    case 'map-sb-close': state.mapSbFor = ''; renderMapSb(); break;
+    case 'map-sb-hero': { const c = encFind(state.mapSbFor), h = c && state.heroes.find(x => x.id === c.heroId); if (h) openHeroDlg(h); break; }
     case 'pvg-reset': showConfirm('Make a new link for this group? The current one stops working and everyone joins again with the new one.', 'Reset link', resetGroupLink); break;
     case 'pvg-copy': { const v = $('#pvGLink').value; if (!v || v === '…') break; navigator.clipboard.writeText(v).then(() => toast('Link copied'), () => { $('#pvGLink').select(); }); break; }
     case 'pvg-table': setTableGroup(state.pvGroup).catch(err => toast(saveErrorText(err))); break;
