@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-180133"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-180133"><\/script>')</script>
+<script src="site.js?b=20261215-180816"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-180816"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1127,15 +1127,28 @@ button.cb-pic { cursor: zoom-in; }
 .pv-tools-wrap { position: relative; flex: none; }
 #pvToolsBtn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
 @media (max-width: 560px) { .pv-tools-lbl { display: none; } }
-.pv-tools-menu { position: fixed; z-index: 70; width: min(92vw, 360px); display: grid; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px #000a; }
-.pv-tools-menu[hidden], .pv-area-opts[hidden], .pv-area-size[hidden] { display: none; }
-.pv-area-opts { display: grid; gap: 8px; }
-.pv-shapes { flex-wrap: wrap; }
-.pv-area-size { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--muted); }
-.pv-area-size input { width: 5.5em; }
+/* Players' Tools menu: "Measure" (shape buttons; the chosen one is lit while measuring, tap it again to stop), then
+   settings as rows of label + control. */
+.pv-tools-menu { position: fixed; z-index: 70; width: min(92vw, 340px); display: grid; padding: 4px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px #000b; }
+.pv-tools-menu[hidden], .ptm-sizes[hidden], .pv-area-size[hidden], .ptm-note[hidden] { display: none; }
+.ptm-sec { display: grid; gap: 10px; padding: 12px 14px; }
+.ptm-sec + .ptm-sec { border-top: 1px solid var(--line); }
+.ptm-h { margin: 0; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ptm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ptm-chips button { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-size: .82rem; font-weight: 600; cursor: pointer; }
+.ptm-chips button:hover { border-color: var(--muted); }
+.ptm-chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #fff); }
+.ptm-sizes { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.pv-area-size { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); }
+.pv-area-size input { width: 4.5em; min-height: 32px; }
+.ptm-note { margin: 0; font-size: .78rem; color: var(--muted); }
+.ptm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
+.ptm-lbl { font-size: .88rem; color: var(--ink); }
+.ptm-seg { flex: none; }
+.ptm-seg button { min-height: 30px; padding: 0 10px; letter-spacing: 0; }
+.ptm-seg button:disabled { opacity: .5; cursor: not-allowed; }
+#pvToolsBtn.measuring { border-color: var(--accent); color: var(--accent); }
 .update-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 90; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 6px 18px #0008; cursor: pointer; }
-.pv-tools-menu > .seg { justify-self: start; }
-.pv-tools-menu .seg button { min-height: 32px; }
 .pv-vis { display: flex; align-items: center; gap: 8px; }
 .pv-vis svg { width: 20px; height: 20px; color: var(--muted); flex: none; }
 .pv-vis button:disabled { opacity: .5; cursor: not-allowed; }
@@ -1411,20 +1424,9 @@ button.cb-pic { cursor: zoom-in; }
   </header>
   <button type="button" class="update-bar" id="updateBar" data-act="app-reload" hidden>New version available · Reload</button>
   <div class="pv-tools-menu" id="pvToolsMenu" hidden>
-    <div class="pv-vis" title="Who sees my measurements">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
-      <span class="seg" role="group" aria-label="Who sees my measurements">
-        <button type="button" data-pvvis="me" aria-pressed="true">Me</button>
-        <button type="button" data-pvvis="all" aria-pressed="false">All</button>
-      </span>
-    </div>
-    <button type="button" class="btn small" data-act="pv-tags" id="pvTagsBtn" aria-pressed="true">Names: on</button>
-    <div class="seg" role="group" aria-label="Tool">
-      <button type="button" data-pvtool="move" aria-pressed="true">Move</button>
-      <button type="button" data-pvtool="measure" aria-pressed="false">Rulers</button>
-    </div>
-    <div class="pv-area-opts" id="pvAreaOpts" hidden>
-      <div class="seg pv-shapes" role="group" aria-label="Measure">
+    <section class="ptm-sec" aria-labelledby="ptmMeasureH">
+      <h3 class="ptm-h" id="ptmMeasureH">Measure</h3>
+      <div class="ptm-chips" role="group" aria-labelledby="ptmMeasureH">
         <button type="button" data-pvashape="ruler">Ruler</button>
         <button type="button" data-pvashape="line">Line</button>
         <button type="button" data-pvashape="cone">Cone</button>
@@ -1432,10 +1434,26 @@ button.cb-pic { cursor: zoom-in; }
         <button type="button" data-pvashape="sphere">Sphere / cylinder</button>
         <button type="button" data-pvashape="emanation">Emanation</button>
       </div>
-      <label class="pv-area-size" id="pvAreaSizeWrap"><span id="pvAreaSizeLbl">Radius</span> <input id="pvAreaSize" type="number" min="5" max="500" step="5" inputmode="numeric"> <span>ft</span></label>
-      <label class="pv-area-size" id="pvAreaWidthLbl" hidden><span>Width</span> <input id="pvAreaWidth" type="number" min="5" max="100" step="5" inputmode="numeric"> <span>ft</span></label>
-    </div>
-    <p class="hint pv-share-note" id="pvShareNote" hidden>Join the table with a character to share measurements.</p>
+      <div class="ptm-sizes" id="pvAreaOpts" hidden>
+        <label class="pv-area-size" id="pvAreaSizeWrap"><span id="pvAreaSizeLbl">Radius</span> <input id="pvAreaSize" type="number" min="5" max="500" step="5" inputmode="numeric"> <span>ft</span></label>
+        <label class="pv-area-size" id="pvAreaWidthLbl" hidden><span>Width</span> <input id="pvAreaWidth" type="number" min="5" max="100" step="5" inputmode="numeric"> <span>ft</span></label>
+      </div>
+      <p class="ptm-note" id="pvMeasureNote">Pick a shape, then drag on the map.</p>
+    </section>
+    <section class="ptm-sec">
+      <div class="ptm-row">
+        <span class="ptm-lbl" id="ptmVisL">Who sees my measurements</span>
+        <span class="seg ptm-seg" role="group" aria-labelledby="ptmVisL">
+          <button type="button" data-pvvis="me" aria-pressed="true">Only me</button>
+          <button type="button" data-pvvis="all" aria-pressed="false">Everyone</button>
+        </span>
+      </div>
+      <p class="ptm-note" id="pvShareNote" hidden>Join the table with a character to share measurements.</p>
+      <div class="ptm-row">
+        <span class="ptm-lbl" id="ptmTagsL">Name tags</span>
+        <button type="button" class="switch" role="switch" data-act="pv-tags" id="pvTagsBtn" aria-checked="true" aria-labelledby="ptmTagsL"><span></span></button>
+      </div>
+    </section>
   </div>
 
 
@@ -1685,7 +1703,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-180133';
+const APP_BUILD = '20261215-180816';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2919,9 +2937,9 @@ document.addEventListener('click', async ev => {
     renderMapWork(); return;
   }
   if (t.dataset.act === 'pv-tags') { state.pvTags = !state.pvTags; ls.set('pb-pv-tags', state.pvTags); pvDrawToks(); return; }  // name tags on the players' map
-  if (t.dataset.pvtool) { setPvTool(t.dataset.pvtool === 'measure' ? state.pvMeasureKind : t.dataset.pvtool); if (t.dataset.pvtool !== 'measure') $('#pvToolsMenu').hidden = true; $('#pvToolsBtn').setAttribute('aria-expanded', String(!$('#pvToolsMenu').hidden)); return; }
   if (t.dataset.pvvis) { state.pvShare = t.dataset.pvvis === 'all'; ls.set('pb-pv-share', state.pvShare); renderPvTools(); pvShareSoon(); return; }
   if (t.dataset.pvashape) {
+    if (t.getAttribute('aria-pressed') === 'true') { setPvTool('move'); return; }  // the shape in use: stop measuring
     const kind = t.dataset.pvashape === 'ruler' ? 'ruler' : 'area';
     if (kind === 'area') state.areaShape = t.dataset.pvashape;
     state.pvMeasureKind = state.pvTool = kind; state.pvRuler = null; state.pvArea = null; state.pvAreaDrag = null;
@@ -4175,9 +4193,12 @@ function renderPvTools() {
   $('#pvToolsWrap').hidden = !has;
   if (!has) { $('#pvToolsMenu').hidden = true; return; }
   const pvRulerOn = state.pvTool === 'ruler';
-  document.querySelectorAll('[data-pvtool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pvtool === 'measure' ? state.pvTool !== 'move' : b.dataset.pvtool === state.pvTool)));
-  $('#pvAreaOpts').hidden = state.pvTool === 'move';
-  document.querySelectorAll('[data-pvashape]').forEach(b => b.setAttribute('aria-pressed', String(pvRulerOn ? b.dataset.pvashape === 'ruler' : b.dataset.pvashape === state.areaShape)));
+  const measuring = state.pvTool !== 'move';
+  $('#pvAreaOpts').hidden = !measuring || pvRulerOn;
+  $('#pvMeasureNote').textContent = measuring ? (LANG === 'pt' ? 'Arraste no mapa para medir. Toque na forma de novo para parar.' : 'Drag on the map to measure. Tap the shape again to stop.')
+    : (LANG === 'pt' ? 'Escolha uma forma e arraste no mapa.' : 'Pick a shape, then drag on the map.');
+  $('#pvToolsBtn').classList.toggle('measuring', measuring);
+  document.querySelectorAll('[data-pvashape]').forEach(b => b.setAttribute('aria-pressed', String(measuring && (pvRulerOn ? b.dataset.pvashape === 'ruler' : b.dataset.pvashape === state.areaShape))));
   $('#pvAreaSizeWrap').hidden = pvRulerOn;
   const sh = state.pvArea ? state.pvArea.shape : state.areaShape;
   $('#pvAreaSizeLbl').textContent = sh === 'sphere' ? 'Radius' : sh === 'emanation' ? 'Distance' : sh === 'cube' ? 'Side' : 'Length';
@@ -4272,7 +4293,7 @@ function pvDrawToks() {
   const m = state.pvMapData; if (!m) return;
   pvDrawDoors(m);
   $('#pvToks').innerHTML = tokensHtml(pvSeenToks(m), { tags: state.pvTags, turn: state.pvTurnId, rot: pvCanMove });
-  const b = $('#pvTagsBtn'); if (b) { b.setAttribute('aria-pressed', String(state.pvTags)); b.textContent = state.pvTags ? 'Names: on' : 'Names: off'; }  // creatures out of sight: not shown
+  const b = $('#pvTagsBtn'); if (b) b.setAttribute('aria-checked', String(state.pvTags));  // creatures out of sight: not shown
   (m.tokens || []).forEach(t => { if (pvCanMove(t)) { const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(t.id)}"]`); if (el) el.classList.add('mine'); } });
 }
 function pvMoveTool() {
@@ -4792,6 +4813,7 @@ const PT = {
   "See-through brush to colour areas": "Pincel transparente para colorir áreas", "Paint": "Pintar", "Tap the map to write text": "Toque no mapa para escrever texto", "Text": "Texto",
   "Tap a mark to delete it": "Toque numa marca para apagá-la", "Erase": "Apagar", "Who sees new marks": "Quem vê as novas marcas", "Players see": "Jogadores veem", "DM only": "Só o mestre",
   "↶ Undo": "↶ Desfazer", "Players' map follows your zoom and position while it's on their screen": "O mapa dos jogadores segue seu zoom e posição enquanto estiver na tela deles",
+  "Only me": "Só eu", "Everyone": "Todos", "Name tags": "Nomes nos tokens", "Pick a shape, then drag on the map.": "Escolha uma forma e arraste no mapa.",
   "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim", "Names: on": "Nomes: sim", "Names: off": "Nomes: não",
   "Show the names under the tokens on your screen": "Mostrar os nomes embaixo dos tokens na sua tela",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
