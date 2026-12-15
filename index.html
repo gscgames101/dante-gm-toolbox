@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-124127"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-124127"><\/script>')</script>
+<script src="site.js?b=20261215-124634"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-124634"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -555,6 +555,8 @@ button.cs-dot { cursor: pointer; }
 .cs-qty { display: flex; align-items: center; gap: 4px; } .cs-qty b { min-width: 30px; text-align: center; }
 .cs-itmed { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr) 72px 34px; gap: 6px; align-items: center; }
 .cs-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.cs-nbhead { display: grid; grid-template-columns: minmax(0, 1fr) 34px; gap: 6px; margin-bottom: 6px; }
+.cs-nbadd { grid-column: 1 / -1; }
 /* dice column */
 .cs-dhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .cs-dice .pv-dice-modes { width: 100%; }
@@ -1653,7 +1655,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-124127';
+const APP_BUILD = '20261215-124634';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2038,6 +2040,8 @@ function cleanSheet(s) {
     inv: arr(s.inv, 100).filter(x => x && typeof x === 'object').map(x => ({ id: id(x.id), name: txt(x.name, 60), note: txt(x.note, 80), qty: clampInt(x.qty ?? 1, 0, 9999) })),
     coins: Object.fromEntries(CS_COINS.map(c => [c, clampInt(o(s.coins)[c], 0, 9999999)])),
     langs: String(s.langs ?? '').slice(0, 2000), notes: String(s.notes ?? '').slice(0, 4000),
+    // the player's own note blocks (Notes tab): a title and some text each
+    nb: arr(s.nb, 20).filter(x => x && typeof x === 'object').map(x => ({ id: id(x.id), t: txt(x.t, 60), x: String(x.x ?? '').slice(0, 4000) })),
     conds: [...new Set(arr(s.conds, 20).filter(c => typeof c === 'string' && Object.prototype.hasOwnProperty.call(CS_CONDS, c)))], exh: clampInt(s.exh ?? 1, 1, 6) };
 }
 const savesEdHtml = sv => `<div class="saves-ed">${ABIL.map(a => `<label class="re-f"><span>${a.toUpperCase()}</span><input class="re-save" data-save="${a}" type="number" min="-20" max="30" step="1" inputmode="numeric" value="${+(sv && sv[a]) || 0}"></label>`).join('')}</div>`;
@@ -2372,7 +2376,11 @@ function csInvPane(s, ed) {
 }
 function csNotesPane(s, ed) {
   const blk = (lbl, f, v) => `<div class="cs-f">${csLbl(lbl)}${ed ? `<textarea class="cs-in" data-f="${f}" maxlength="${f === 's.notes' ? 4000 : 2000}" aria-label="${lbl}">${esc(v)}</textarea>` : `<div class="cs-box cs-txt no-tr">${v ? esc(v) : '<span class="hint">—</span>'}</div>`}</div>`;
-  return `<div class="cs-pane cs-notes">${blk('Languages and proficiencies', 's.langs', s.langs)}${blk('Notes', 's.notes', s.notes)}</div>`;
+  const nb = (s.nb || []).map((n, i) => ed
+    ? `<div class="cs-f"><div class="cs-nbhead">${csIn(`s.nb.${i}.t`, n.t, { max: 60, ph: 'Title', aria: 'Title' })}<button type="button" class="icon-btn" data-cs="del" data-what="nb" data-i="${i}" aria-label="Remove">✕</button></div><textarea class="cs-in" data-f="s.nb.${i}.x" maxlength="4000" placeholder="Write here" aria-label="${esc(n.t || 'Note')}">${esc(n.x)}</textarea></div>`
+    : `<div class="cs-f"><span class="cs-lbl no-tr">${n.t ? esc(n.t) : (csPt() ? 'Nota' : 'Note')}</span><div class="cs-box cs-txt no-tr">${n.x ? esc(n.x) : '<span class="hint">—</span>'}</div></div>`).join('');
+  return `<div class="cs-pane cs-notes">${blk('Languages and proficiencies', 's.langs', s.langs)}${blk('Notes', 's.notes', s.notes)}${nb}`
+    + `${ed && (s.nb || []).length < 20 ? '<div class="cs-row cs-nbadd"><button type="button" class="btn small" data-cs="add" data-what="nb">+ Note block</button></div>' : ''}</div>`;
 }
 function renderPvCs(force) {
   const sh = $('#pvCharSheet'); if (!sh || sh.hidden) return;
@@ -2474,6 +2482,7 @@ function csClick(e) {
         else if (w === 'feats') { s.feats.push({ id: uid(), name: '', src: '', text: '' }); focus = `s.feats.${s.feats.length - 1}.name`; }
         else if (w === 'trk') { s.trk.push({ id: uid(), name: '', rest: 'long', n: 3, on: 3 }); focus = `s.trk.${s.trk.length - 1}.name`; }
         else if (w === 'inv') { s.inv.push({ id: uid(), name: '', note: '', qty: 1 }); focus = `s.inv.${s.inv.length - 1}.name`; }
+        else if (w === 'nb' && s.nb.length < 20) { s.nb.push({ id: uid(), t: '', x: '' }); focus = `s.nb.${s.nb.length - 1}.t`; }
       });
       if (focus) { const n = document.querySelector(`#pvCsBody [data-f="${focus}"]`); if (n) n.focus(); }
       return;
@@ -4675,7 +4684,7 @@ const PT = {
   "Short rest": "Descanso curto",
   "Long rest": "Descanso longo",
   "+ Class": "+ Classe",
-  "+ Feature": "+ Característica",
+  "+ Feature": "+ Característica", "+ Note block": "+ Bloco de notas", "Write here": "Escreva aqui",
   "+ Tracker": "+ Contador",
   "+ Item": "+ Item",
   "Languages and proficiencies": "Idiomas e proficiências",
