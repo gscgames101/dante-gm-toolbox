@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-151410"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-151410"><\/script>')</script>
+<script src="site.js?b=20261215-152145"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-152145"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -989,6 +989,23 @@ button.cb-pic { cursor: zoom-in; }
 .avatars { display: flex; flex-wrap: wrap; gap: 6px; }
 .avatar { width: 36px; height: 36px; border-radius: 50%; overflow: hidden; background: var(--sunk); border: 1px solid var(--line); display: grid; place-items: center; font-family: var(--display); color: var(--muted); flex: none; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Saved encounters */
+.encs-sum { font-size: .9rem; line-height: 1.45; }
+.encs-sum .hid { color: var(--muted); font-style: italic; }
+.encs-note { margin: 0; font-size: .86rem; color: var(--muted); white-space: pre-wrap; }
+.encs-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
+@media (max-width: 560px) { .encs-fields { grid-template-columns: 1fr; } }
+.encs-roll { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 4px 0 14px; }
+.encs-items { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 6px; }
+.encs-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.encs-item .nm { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.encs-item .nm small { display: block; font-weight: 400; font-size: .78rem; color: var(--muted); }
+.encs-item.gone .nm { color: var(--muted); text-decoration: line-through; }
+.encs-n { display: flex; align-items: center; gap: 4px; }
+.encs-n b { min-width: 2ch; text-align: center; font-family: var(--mono); }
+.encs-n .btn { min-width: 34px; padding: 0 8px; }
+.encs-empty { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: .88rem; list-style: none; }
+.encs-del { margin: 4px 0 16px; }
 .grp-card-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .irows { display: grid; gap: 8px; }
 .pc-ac { display: inline-flex; align-items: center; gap: 6px; }
@@ -1668,7 +1685,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-151410';
+const APP_BUILD = '20261215-152145';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2963,6 +2980,13 @@ document.addEventListener('click', async ev => {
   if (t.dataset.cbDel) return removeFromFight(t.dataset.cbDel);
   if (t.dataset.mi) { state.mapSbFor = state.mapSbFor === t.dataset.mi ? '' : t.dataset.mi; renderMapSb(true); return; }
   if (t.dataset.miHp) { state.hpOpen = state.hpOpen === t.dataset.miHp ? null : t.dataset.miHp; renderEncounter(); if (state.hpOpen) { const i = document.getElementById('amt-map-' + state.hpOpen); if (i) i.focus(); } return; }
+  // saved encounters
+  if (t.dataset.encsAdd) return addEncounterToFight(t.dataset.encsAdd);
+  if (t.dataset.encsEdit) return openEncEditor(t.dataset.encsEdit);
+  if (t.dataset.encsFolder != null) { state.encFolder = t.dataset.encsFolder; ls.set('pb-enc-folder', state.encFolder); return renderEncounters(); }
+  if (t.dataset.encsPick) return encPick(t.dataset.encsPick);
+  if (t.dataset.encsN != null && state.encEd) { const it = state.encEd.items[+t.dataset.encsN]; if (it) { it.n = Math.min(20, Math.max(1, it.n + (+t.dataset.d))); renderEncItems(); renderEncPick(); } return; }
+  if (t.dataset.encsRm != null && state.encEd) { state.encEd.items.splice(+t.dataset.encsRm, 1); renderEncItems(); renderEncPick(); return; }
   // player groups
   if (t.dataset.grpAdd) return startGroupInit(t.dataset.grpAdd);
   if (t.dataset.grpEdit) { $('#grpSheet').hidden = true; state.heroGroup = t.dataset.grpEdit; ls.set('pb-hgroup', state.heroGroup); setTab('heroes'); return; }  // groups are edited in the Heroes tab
@@ -3151,6 +3175,11 @@ document.addEventListener('click', async ev => {
     }
     case 'grp-open': openGroups(); break;
     case 'grp-close': $('#grpSheet').hidden = true; break;
+    case 'encs-open': openEncounters(); break;
+    case 'encs-close': $('#encsSheet').hidden = true; break;
+    case 'encs-new': openEncEditor(null); break;
+    case 'encs-back': state.encEd = null; renderEncounters(); encsView('list'); break;
+    case 'encs-del': deleteEncounter(); break;
     case 'grp-new': $('#grpSheet').hidden = true; setTab('heroes'); openHgDlg(null); break;  // groups are made in the Heroes tab
     case 'grp-back': renderGroups(); grpView('list'); break;
     case 'pick-open': $('#pickQ').value = ''; $('#pickHidden').checked = false; renderPickList(); $('#pickSheet').hidden = false; break;
@@ -3221,6 +3250,10 @@ document.addEventListener('keydown', e => {
   else if (shown('#grpSheet')) {
     if (state.grpViewName === 'init') { renderGroups(); grpView('list'); }
     else $('#grpSheet').hidden = true;
+  }
+  else if (shown('#encsSheet')) {
+    if (state.encsViewName === 'edit') { state.encEd = null; renderEncounters(); encsView('list'); }
+    else $('#encsSheet').hidden = true;
   }
 });
 /*@gm:10*/
@@ -4415,6 +4448,11 @@ function setupFullscreen() {
    a whole piece of text that matches the table, so monsters, names and notes you typed are left alone.
    The DM's choice also goes to the players' screens. */
 const PT = {
+  "+ Add encounter": "+ Adicionar encontro", "Encounters": "Encontros", "+ New encounter": "+ Novo encontro", "← Encounters": "← Encontros",
+  "Folder": "Pasta", "Note": "Nota", "Initiative": "Iniciativa", "Monsters": "Monstros", "Each monster rolls its own": "Cada monstro rola a sua",
+  "One roll per kind of monster": "Uma rolagem por tipo de monstro", "Delete this encounter": "Apagar este encontro",
+  "e.g. Goblin ambush": "ex.: Emboscada goblin", "e.g. Lancastria, Session 03": "ex.: Lancastria, Sessão 03",
+  "Where it happens, tactics, treasure…": "Onde acontece, táticas, tesouro…", "Search your bestiary to add monsters…": "Busque no bestiário para adicionar monstros…",
   "Make a group in the Heroes tab first: each group gets its own player link.": "Crie um grupo na aba Heróis primeiro: cada grupo tem o próprio link dos jogadores.",
   "Group": "Grupo", "At the table.": "Na mesa.", "Their screens show your fight and the map you show.": "As telas deles mostram seu combate e o mapa que você mostrar.",
   "Not at the table: their screens wait.": "Fora da mesa: as telas deles ficam esperando.", "Put at the table": "Colocar na mesa", "This group’s player link": "Link dos jogadores deste grupo",
