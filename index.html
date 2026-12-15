@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-163730"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-163730"><\/script>')</script>
+<script src="site.js?b=20261215-172005"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-172005"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1685,7 +1685,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-163730';
+const APP_BUILD = '20261215-172005';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2777,6 +2777,7 @@ function showPlayers() {
     startJoin();
     SITE.watchPlayers(d => { reloadIfOutdated(d); renderPlayerView(d); });
     if (SITE.watchMap) SITE.watchMap(d => { reloadIfOutdated(d); pvMapSeen(d); });
+    if (SITE.watchMapToks) SITE.watchMapToks(pvToksSeen);
     setInterval(pvMapCheck, 15000);
     return;
   }
@@ -4278,6 +4279,16 @@ function pvMoveTool() {
    after opening is judged by the time the GM's app wrote on it. */
 const PV_MAP_STALE = 150000;
 let pvMapDoc, pvMapFreshAt = 0;
+let pvToksDoc = null;  // the latest tokens-only update (public/mapToks)
+function pvMapMerged() {
+  const m = pvMapDoc && pvMapDoc.map, q = pvToksDoc;
+  if (!m || !q || !m.base || q.base !== m.base || q.id !== m.id) return m;
+  return { ...m, tokens: Array.isArray(q.tokens) ? q.tokens : m.tokens, light: m.light && Array.isArray(q.src) ? { ...m.light, src: q.src } : m.light };
+}
+function pvToksSeen(d) {
+  pvToksDoc = d || null;
+  if (pvMapDoc && pvMapDoc.map && d && d.base === pvMapDoc.map.base) { pvMapFreshAt = Date.now(); pvMapCheck(true); }
+}
 function pvMapSeen(d) {
   const first = pvMapDoc === undefined;
   pvMapDoc = d || null;
@@ -4286,7 +4297,7 @@ function pvMapSeen(d) {
 }
 function pvMapCheck(force) {
   const live = !!(pvMapDoc && pvMapDoc.map && Date.now() - pvMapFreshAt < PV_MAP_STALE);
-  if (force === true || live !== !!state.pvMapData) setPvMap(live ? pvMapDoc.map : null);
+  if (force === true || live !== !!state.pvMapData) setPvMap(live ? pvMapMerged() : null);
 }
 function setPvMap(d) {
   if (d && d.lang && state.role === 'player' && !state.previewPlayer && d.lang !== LANG) setLang(d.lang, false);

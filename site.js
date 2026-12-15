@@ -198,6 +198,8 @@
     inviteCode,
     watchPlayers: cb => { const c = linkCode(); if (!c) { cb(null); return () => {}; } return playDoc(c, 'current').onSnapshot(s => cb(s.exists ? s.data() : null), () => cb(null)); },
     watchMap: cb => { const c = linkCode() || tableCode; if (!c) { cb(null); return () => {}; } return playDoc(c, 'map').onSnapshot(s => cb(s.exists ? s.data() : null), () => {}); },
+    // token moves only (the rest of the map is in 'map'): small, so it reaches the players quickly
+    watchMapToks: cb => { const c = linkCode() || tableCode; if (!c) { cb(null); return () => {}; } return playDoc(c, 'mapToks').onSnapshot(s => cb(s.exists ? s.data() : null), () => {}); },
     /* Group player links. play/<code> = {gm, groupId}; play/<code>/state/{roster,current,map}; play/<code>/seats/<heroId>. */
     groupLink: code => location.origin + location.pathname + '#players/' + code,
     async makeGroupCode(groupId) {
@@ -210,13 +212,13 @@
     async dropGroupCode(code) {
       if (!code) return;
       try { const s = await fs.collection(`play/${code}/seats`).get(); await Promise.all(s.docs.map(d => d.ref.delete())); } catch {}
-      for (const n of ['current', 'map', 'roster']) { try { await playDoc(code, n).delete(); } catch {} }
+      for (const n of ['current', 'map', 'mapToks', 'roster']) { try { await playDoc(code, n).delete(); } catch {} }
       try { await fs.doc('play/' + code).delete(); } catch {}
     },
     setTable: code => { tableCode = code || null; },
     tableCode: () => tableCode,
     writePlay: (code, name, data) => playDoc(code, name).set(data),
-    clearPlay: async code => { for (const n of ['current', 'map']) { try { await playDoc(code, n).delete(); } catch {} } },
+    clearPlay: async code => { for (const n of ['current', 'map', 'mapToks']) { try { await playDoc(code, n).delete(); } catch {} } },
     watchSeats: (code, cb) => fs.collection(`play/${code}/seats`).onSnapshot(s => cb(s.docs.map(d => ({ ...d.data(), heroId: d.id }))), () => cb([])),
     releaseSeat: (code, heroId) => fs.doc(`play/${code}/seats/${heroId}`).delete(),
     // the player's side: an anonymous account per device, so a seat can only be changed by whoever took it
