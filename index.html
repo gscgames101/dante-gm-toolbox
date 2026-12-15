@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-190224"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-190224"><\/script>')</script>
+<script src="site.js?b=20261215-193230"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-193230"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1361,6 +1361,12 @@ button.cb-pic { cursor: zoom-in; }
 .pv-aura-r span { flex: 1; color: var(--muted); font-size: .85rem; }
 .pv-aura-r b { min-width: 4em; text-align: center; }
 .pv-aura-note { margin: 0; font-size: .78rem; }
+.pv-aura-col { display: grid; gap: 6px; }
+.pv-aura-col > span { color: var(--muted); font-size: .85rem; }
+.ptm-colors, .pv-aura-col .map-colors { gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.pv-aura-col .map-colors { justify-content: flex-start; gap: 6px; }
+.ptm-colors button, .pv-aura-col .map-colors button { width: 20px; height: 20px; }
+.ptm-colrow { align-items: flex-start; }
 .pv-sub { display: block; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .pv-saves { display: grid; gap: 6px; }
 .pv-saves-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -1443,6 +1449,7 @@ button.cb-pic { cursor: zoom-in; }
         <label class="pv-area-size" id="pvAreaSizeWrap"><span id="pvAreaSizeLbl">Radius</span> <input id="pvAreaSize" type="number" min="5" max="500" step="5" inputmode="numeric"> <span>ft</span></label>
         <label class="pv-area-size" id="pvAreaWidthLbl" hidden><span>Width</span> <input id="pvAreaWidth" type="number" min="5" max="100" step="5" inputmode="numeric"> <span>ft</span></label>
       </div>
+      <div class="ptm-row ptm-colrow"><span class="ptm-lbl">Colour</span><span id="pvMeasColors"></span></div>
       <p class="ptm-note" id="pvMeasureNote">Pick a shape, then drag on the map.</p>
     </section>
     <section class="ptm-sec">
@@ -1708,7 +1715,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-190224';
+const APP_BUILD = '20261215-193230';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2222,6 +2229,7 @@ function pvMineHtml(edId, full) {
   const aura = `<div class="pv-aura">
       <div class="pv-aura-top"><span class="pv-sub" id="pvAuraL">Emanation</span><button type="button" class="switch" role="switch" data-act="pv-aura" aria-checked="${au.on}" aria-labelledby="pvAuraL"><span></span></button></div>
       <div class="pv-aura-r"><span>Radius</span><button type="button" class="icon-btn" data-act="pv-aura-r" data-d="-5" aria-label="${pt ? 'Diminuir' : 'Smaller'}"${au.ft <= 5 ? ' disabled' : ''}>−</button><b class="no-tr">${au.ft} ${pt ? 'pés' : 'ft'}</b><button type="button" class="icon-btn" data-act="pv-aura-r" data-d="5" aria-label="${pt ? 'Aumentar' : 'Larger'}"${au.ft >= 120 ? ' disabled' : ''}>+</button></div>
+      <div class="pv-aura-col"><span>Colour</span>${swatchesHtml('data-pvacolor', au.c, '#f08c2e')}</div>
       <p class="hint pv-aura-note no-tr">${au.on && !onMap ? (pt ? 'Seu token não está no mapa.' : 'Your token isn’t on the map.') : (pt ? 'Sempre ao redor do seu token no mapa.' : 'Always round your token on the map.')}</p>
     </div>`;
   return aura + `<div class="pv-saves"><span class="pv-sub">Saving throws</span><div class="pv-saves-grid">${ABIL.map(a => `<button type="button" class="btn small" data-act="pv-save" data-save="${a}"><span>${a.toUpperCase()}</span> <b>${sgn(saves[a])}</b></button>`).join('')}</div></div>`
@@ -2954,6 +2962,8 @@ document.addEventListener('click', async ev => {
     renderMapWork(); return;
   }
   if (t.dataset.act === 'pv-tags') { state.pvTags = !state.pvTags; ls.set('pb-pv-tags', state.pvTags); pvDrawToks(); return; }  // name tags on the players' map
+  if (t.dataset.pvmcolor) { state.pvMeasColor = measCol(t.dataset.pvmcolor, ''); ls.set('pb-pv-mcolor', state.pvMeasColor); renderPvTools(); pvDrawMeasure(); return; }
+  if (t.dataset.pvacolor) { state.pvAura.c = measCol(t.dataset.pvacolor, '#f08c2e'); ls.set('pb-pv-aura', state.pvAura); renderPvDice(true); if (state.pvMapData) drawPvSvg(state.pvMapData); return; }
   if (t.dataset.pvvis) { state.pvShare = t.dataset.pvvis === 'all'; ls.set('pb-pv-share', state.pvShare); renderPvTools(); pvShareSoon(); pvAuraShareSoon(); return; }
   if (t.dataset.pvashape) {
     if (t.getAttribute('aria-pressed') === 'true') { setPvTool('move'); return; }  // the shape in use: stop measuring
@@ -3311,6 +3321,9 @@ document.addEventListener('wheel', e => {
 // A map is in one folder (or none). Marks are in image pixels:
 //   {id, k: 'pin'|'pen'|'paint'|'text', c: colour, vis: 'all'|'dm', x, y, p: [x, y, x, y, …], s: size, t: text, n: note}
 // The map shown to players goes out as public/map on the website (live) and inside the player page on claude.ai.
+// Colours a player can give their rulers and emanation (only these are drawn; anything else falls back to the usual colour)
+const MEASURE_COLORS = ['#f2c53d', '#f08c2e', '#e2463a', '#e85bb0', '#8e5bd8', '#2f8fd8', '#3fbfbf', '#3fae5a', '#ffffff'];
+const measCol = (c, def) => MEASURE_COLORS.includes(c) ? c : def;
 const MAP_COLORS = ['#e2463a', '#f0a020', '#f5e04a', '#3fae5a', '#2f8fd8', '#8e5bd8', '#ffffff', '#111111'];
 Object.assign(state, {
   maps: [], mapFolders: [], mapFolder: 'all', mapId: null, mapTool: 'move', mapSync: !!ls.get('pb-map-sync', false), mapColor: '#e2463a', mapSize: 'm', mapVis: 'all',
@@ -3439,7 +3452,7 @@ function areaData(m, hitsEl, a = state.area) {
 }
 function areaDraw(d, k) {
   if (!d || !d.geo || !d.g) return '';
-  const g = d.g, geo = d.geo, col = '#f08c2e';
+  const g = d.g, geo = d.geo, col = measCol(d.c, '#f08c2e');
   const ft = LANG === 'pt' ? 'pés' : 'ft', nm = (AREA_NAMES[LANG] || AREA_NAMES.en)[d.shape] || '';
   let out = `<g fill="${col}" fill-opacity="0.3" stroke="${col}" stroke-opacity="0.6" stroke-width="${k}">`
     + (d.cells || []).filter((_, i) => i % 2 === 0).map((c, i) => `<rect x="${g.x + c * g.s}" y="${g.y + d.cells[i * 2 + 1] * g.s}" width="${g.s}" height="${g.s}"/>`).join('') + '</g>';
@@ -3500,12 +3513,12 @@ function svgTag(x, y, fs, txt) {
 }
 function rulerDraw(r, k) {
   if (!r || !r.a || !r.b) return '';
-  const S = r.s, sq = p => `<rect x="${p.x - S / 2}" y="${p.y - S / 2}" width="${S}" height="${S}" fill="#f2c53d40" stroke="#f2c53d" stroke-width="${2 * k}"/>`;
+  const C = measCol(r.c, '#f2c53d'), S = r.s, sq = p => `<rect x="${p.x - S / 2}" y="${p.y - S / 2}" width="${S}" height="${S}" fill="${C}40" stroke="${C}" stroke-width="${2 * k}"/>`;
   const fs = 18 * k, lx = r.b.x + 14 * k, ly = r.b.y - 14 * k;
   return sq(r.a) + (r.a.x !== r.b.x || r.a.y !== r.b.y ? sq(r.b) : '')
     + `<line x1="${r.a.x}" y1="${r.a.y}" x2="${r.b.x}" y2="${r.b.y}" stroke="#000" stroke-width="${5 * k}" stroke-linecap="round"/>`
-    + `<line x1="${r.a.x}" y1="${r.a.y}" x2="${r.b.x}" y2="${r.b.y}" stroke="#f2c53d" stroke-width="${3 * k}" stroke-linecap="round" stroke-dasharray="${8 * k} ${5 * k}"/>`
-    + `<circle cx="${r.a.x}" cy="${r.a.y}" r="${4 * k}" fill="#f2c53d" stroke="#000" stroke-width="${1.5 * k}"/><circle cx="${r.b.x}" cy="${r.b.y}" r="${4 * k}" fill="#f2c53d" stroke="#000" stroke-width="${1.5 * k}"/>`
+    + `<line x1="${r.a.x}" y1="${r.a.y}" x2="${r.b.x}" y2="${r.b.y}" stroke="${C}" stroke-width="${3 * k}" stroke-linecap="round" stroke-dasharray="${8 * k} ${5 * k}"/>`
+    + `<circle cx="${r.a.x}" cy="${r.a.y}" r="${4 * k}" fill="${C}" stroke="#000" stroke-width="${1.5 * k}"/><circle cx="${r.b.x}" cy="${r.b.y}" r="${4 * k}" fill="${C}" stroke="#000" stroke-width="${1.5 * k}"/>`
     + svgTag(lx, ly, fs, `${r.who ? r.who + ': ' : ''}${+r.ft} ${LANG === 'pt' ? 'pés' : 'ft'}`);
 }
 /*@gm:15*/
@@ -3518,7 +3531,7 @@ function cleanMeasure(d, who) {
   const name = typeof who === 'string' ? who.slice(0, 40) : '';
   if (d.k === 'ruler') {
     const a = P(d.a), b = P(d.b), sz = n(d.s); if (!a || !b || !(sz > 0)) return null;
-    return { k: 'ruler', a, b, s: sz, ft: n(d.ft), who: name };
+    return { k: 'ruler', a, b, s: sz, ft: n(d.ft), who: name, ...(MEASURE_COLORS.includes(d.c) ? { c: d.c } : {}) };
   }
   if (d.k !== 'area' || !['line', 'cone', 'cube', 'sphere', 'emanation'].includes(d.shape) || !d.geo || !d.g) return null;
   const G = d.geo; let geo = null;
@@ -3529,7 +3542,7 @@ function cleanMeasure(d, who) {
   const g = { s: n(d.g.s), x: n(d.g.x), y: n(d.g.y) }; if (!(g.s > 0)) return null;
   const cells = (Array.isArray(d.cells) ? d.cells : []).slice(0, 4000).map(v => Math.round(n(v)));
   if (cells.length % 2) cells.pop();
-  return { k: 'area', geo, cells, g, o: P(d.o) || { x: 0, y: 0 }, shape: d.shape, size: n(d.size), width: n(d.width), who: name };
+  return { k: 'area', geo, cells, g, o: P(d.o) || { x: 0, y: 0 }, shape: d.shape, size: n(d.size), width: n(d.width), who: name, ...(MEASURE_COLORS.includes(d.c) ? { c: d.c } : {}) };
 }
 const measureDraw = (d, k) => !d ? '' : d.k === 'ruler' ? rulerDraw(d, k) : d.k === 'area' ? areaDraw(d, k) : '';
 /*@gm:17*/
@@ -4074,7 +4087,7 @@ state.pvTool = 'move'; state.pvMeasureKind = 'area'; state.pvRuler = null; state
 function pvMeasureData(m) {
   if (!m || !m.grid) return null;
   const d = state.pvTool === 'ruler' ? rulerData(m, state.pvRuler) : state.pvTool === 'area' ? areaData(m, null, state.pvArea) : null;
-  return d ? { ...d, map: m.id } : null;
+  return d ? { ...d, map: m.id, ...(state.pvMeasColor ? { c: state.pvMeasColor } : {}) } : null;
 }
 /* Line of sight on players' screens: a player sees what their own hero sees right now; places explored before stay
    on screen, dimmed, without the creatures in them. Someone with no hero on the map (or the GM's preview) sees what the party sees. */
@@ -4216,6 +4229,7 @@ function renderPvTools() {
   $('#pvMeasureNote').textContent = measuring ? (LANG === 'pt' ? 'Arraste no mapa para medir. Toque na forma de novo para parar.' : 'Drag on the map to measure. Tap the shape again to stop.')
     : (LANG === 'pt' ? 'Escolha uma forma e arraste no mapa.' : 'Pick a shape, then drag on the map.');
   $('#pvToolsBtn').classList.toggle('measuring', measuring);
+  $('#pvMeasColors').innerHTML = swatchesHtml('data-pvmcolor', state.pvMeasColor, state.pvTool === 'ruler' ? '#f2c53d' : '#f08c2e');
   document.querySelectorAll('[data-pvashape]').forEach(b => b.setAttribute('aria-pressed', String(measuring && (pvRulerOn ? b.dataset.pvashape === 'ruler' : b.dataset.pvashape === state.areaShape))));
   $('#pvAreaSizeWrap').hidden = pvRulerOn;
   const sh = state.pvArea ? state.pvArea.shape : state.areaShape;
@@ -4233,12 +4247,14 @@ function setPvTool(tool) {
 }
 state.pvTags = ls.get('pb-pv-tags', true) !== false;
 // The player's emanation (an aura, a Spirit Guardians…): on or off and its size in feet, round their own token.
-state.pvAura = (() => { const a = ls.get('pb-pv-aura', null); return { on: !!(a && a.on), ft: Math.max(5, Math.min(120, Math.round((+(a && a.ft) || 10) / 5) * 5)) }; })();
+state.pvAura = (() => { const a = ls.get('pb-pv-aura', null); return { on: !!(a && a.on), ft: Math.max(5, Math.min(120, Math.round((+(a && a.ft) || 10) / 5) * 5)), c: measCol(a && a.c, '#f08c2e') }; })();
+state.pvMeasColor = measCol(ls.get('pb-pv-mcolor', ''), '');  // '' = the usual colours (yellow ruler, orange areas)
+const swatchesHtml = (attr, cur, def) => `<div class="map-colors ptm-colors" role="radiogroup" aria-label="Colour">${MEASURE_COLORS.map(c => `<button type="button" role="radio" ${attr}="${c}" aria-checked="${(cur || def) === c}" aria-label="${c}" style="--sw:${c}"></button>`).join('')}</div>`;
 function pvAuraData(m) {
   if (!state.pvAura.on || !m || !m.grid || !state.me) return null;
   const t = (m.tokens || []).find(pvMine); if (!t) return null;
   const d = areaData(m, null, { shape: 'emanation', o: { x: t.x, y: t.y }, u: { x: 1, y: 0 }, sx: 1, sy: 1, size: state.pvAura.ft, width: 5, tok: t.id });
-  return d ? { ...d, map: m.id } : null;
+  return d ? { ...d, map: m.id, c: state.pvAura.c } : null;
 }
 // Shared like a measurement ("Who sees my measurements"), in its own place on the seat, so it stays while they measure.
 let pvAuraT = null, pvAuraKey = 'null';
