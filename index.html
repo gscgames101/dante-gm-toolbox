@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-173524"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-173524"><\/script>')</script>
+<script src="site.js?b=20261215-174629"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-174629"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1685,7 +1685,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-173524';
+const APP_BUILD = '20261215-174629';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4212,6 +4212,10 @@ function pvLiveMove(d) {
   }
   rt.x = d.t.x; rt.y = d.t.y;
   if (d.orig.src) { d.orig.src.x = rt.x; d.orig.src.y = rt.y; }
+  pvRedrawSoon();
+}
+// light, sight, the creatures and doors this hero sees: redrawn together, at most once a frame
+function pvRedrawSoon() {
   if (!pvLiveRaf) pvLiveRaf = requestAnimationFrame(() => { pvLiveRaf = 0; const cur = state.pvMapData; if (cur) { drawPvSvg(cur); pvDrawToks(); } });
 }
 function pvUndoLiveMove(o) {
@@ -4269,7 +4273,7 @@ function pvMoveTool() {
         const a = faceTo(d.t, pvViewer.toImage(e)); if (a === (d.t.a || 0)) return;
         d.t.a = a; d.moved = true;
         const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(d.t.id)}"] .tok-face`); if (el) el.style.transform = `rotate(${a}deg)`;
-        drawPvSvg(state.pvMapData);
+        pvRedrawSoon();
         return;
       }
       if (!d.moved && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 4) return;
