@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-145834"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-145834"><\/script>')</script>
+<script src="site.js?b=20261215-151410"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-151410"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1668,7 +1668,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-145834';
+const APP_BUILD = '20261215-151410';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -3965,7 +3965,10 @@ function pvDoorsSvg(m, k) {
 }
 // The doors a player can see (the middle of the door in sight, and not in the dark).
 const doorMid = x => ({ x: (x.x1 + x.x2) / 2, y: (x.y1 + x.y2) / 2 });
-const pvSeenDoors = m => (m.doors || []).filter(x => { const mid = doorMid(x); return inSight(m, mid) && !pvDarkHides(m, mid); });
+// A closed door is a wall, so its own middle sits on a wall line: test a point just off each side of it instead.
+const doorSides = x => { const c = doorMid(x), dx = x.x2 - x.x1, dy = x.y2 - x.y1, l = Math.hypot(dx, dy) || 1, e = 2;
+  return [{ x: c.x - dy / l * e, y: c.y + dx / l * e }, { x: c.x + dy / l * e, y: c.y - dx / l * e }]; };
+const pvSeenDoors = m => (m.doors || []).filter(x => doorSides(x).some(p => inSight(m, p) && !pvDarkHides(m, p)));
 const PV_DOOR_R = 17;  // the door handle's radius on screen, in pixels
 // The door a player tapped: its handle (handleOnly), or else near its line, within a few pixels on screen.
 function pvDoorAt(m, pt, s, handleOnly) {
