@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-145320"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-145320"><\/script>')</script>
+<script src="site.js?b=20261215-145834"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-145834"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -844,6 +844,14 @@ button.pv-thumb:hover { border-color: var(--accent); }
 .tok.turn { box-shadow: 0 0 0 4px #fff, 0 0 18px 8px var(--rim, #fff); }
 .tok.hid { opacity: .55; border-style: dashed; }
 .tok.fogged { opacity: .7; }
+.pv-door { position: absolute; width: calc(34px / var(--vs, 1)); height: calc(34px / var(--vs, 1)); transform: translate(-50%, -50%); border-radius: 50%;
+  display: grid; place-items: center; background: rgba(20, 16, 12, .88); color: #d8a46a; border: calc(2px / var(--vs, 1)) solid #c98a4b;
+  box-shadow: 0 0 0 calc(1px / var(--vs, 1)) #000; opacity: .8; pointer-events: none; }
+.pv-door svg { width: 62%; height: 62%; }
+.pv-door.near { opacity: 1; color: #1a1208; background: #f2c53d; border-color: #fff3c4; cursor: pointer; animation: pvDoorPulse 1.6s ease-in-out infinite; }
+@keyframes pvDoorPulse { 0%, 100% { box-shadow: 0 0 0 calc(1px / var(--vs, 1)) #000, 0 0 0 0 rgba(242, 197, 61, .6); }
+  50% { box-shadow: 0 0 0 calc(1px / var(--vs, 1)) #000, 0 0 0 calc(9px / var(--vs, 1)) rgba(242, 197, 61, 0); } }
+@media (prefers-reduced-motion: reduce) { .pv-door.near { animation: none; } }
 /* name tags: kept the same size on screen whatever the zoom (--vs is the map's zoom) */
 .tok-tag { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: calc(3px / var(--vs, 1)); padding: calc(1px / var(--vs, 1)) calc(6px / var(--vs, 1));
   border-radius: calc(6px / var(--vs, 1)); background: rgba(12, 12, 14, .78); color: #f3efe6; font: 600 calc(12px / var(--vs, 1))/1.3 var(--body, system-ui), system-ui, sans-serif;
@@ -1428,7 +1436,7 @@ button.cb-pic { cursor: zoom-in; }
         <button type="button" class="side-tab pv-side-tab" id="pvSideTab" data-act="pv-side" aria-expanded="true" aria-controls="pvSide" title="Hide the turn order" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg><span class="side-tab-chev" aria-hidden="true">‹</span>
         </button>
-        <div class="map-stage" id="pvStage"><div class="map-canvas" id="pvCanvas"><img id="pvMapImg" alt="" draggable="false"><canvas class="lyr" id="pvGrayC" style="display:none"></canvas><svg id="pvSvg" xmlns="http://www.w3.org/2000/svg"></svg><canvas class="lyr" id="pvShadeC" style="display:none"></canvas><canvas class="lyr tint" id="pvTintC" style="display:none"></canvas><svg id="pvSvgTop" xmlns="http://www.w3.org/2000/svg"></svg><div class="map-toks pv-toks" id="pvToks"></div></div><div class="map-tip" hidden></div><div class="pv-measure-chip" id="pvMeasureChip" hidden></div></div>
+        <div class="map-stage" id="pvStage"><div class="map-canvas" id="pvCanvas"><img id="pvMapImg" alt="" draggable="false"><canvas class="lyr" id="pvGrayC" style="display:none"></canvas><svg id="pvSvg" xmlns="http://www.w3.org/2000/svg"></svg><canvas class="lyr" id="pvShadeC" style="display:none"></canvas><canvas class="lyr tint" id="pvTintC" style="display:none"></canvas><svg id="pvSvgTop" xmlns="http://www.w3.org/2000/svg"></svg><div class="map-toks pv-toks" id="pvToks"></div><div class="map-toks" id="pvDoors"></div></div><div class="map-tip" hidden></div><div class="pv-measure-chip" id="pvMeasureChip" hidden></div></div>
         <aside class="pv-pin" id="pvPinNote" aria-label="Pin" aria-live="polite" hidden>
           <div class="pv-pin-head">
             <span class="pv-pin-dot" id="pvPinDot"></span>
@@ -1660,7 +1668,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-145320';
+const APP_BUILD = '20261215-145834';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -3955,14 +3963,38 @@ function pvDoorsSvg(m, k) {
       + `<circle cx="${mx}" cy="${my}" r="${6 * k}" fill="${x.o ? '#1d1d1d' : '#c98a4b'}" stroke="#c98a4b" stroke-width="${2 * k}"/>`;
   }).join('');
 }
-// The door a player tapped: the nearest one they can see, within a few pixels on screen.
-function pvDoorAt(m, pt, s) {
-  let best = null, bd = 14 / s;
-  for (const x of m.doors || []) {
-    const d = segDist(pt, x), mid = { x: (x.x1 + x.x2) / 2, y: (x.y1 + x.y2) / 2 };
-    if (d < bd && inSight(m, mid) && !pvDarkHides(m, mid)) { bd = d; best = x; }
+// The doors a player can see (the middle of the door in sight, and not in the dark).
+const doorMid = x => ({ x: (x.x1 + x.x2) / 2, y: (x.y1 + x.y2) / 2 });
+const pvSeenDoors = m => (m.doors || []).filter(x => { const mid = doorMid(x); return inSight(m, mid) && !pvDarkHides(m, mid); });
+const PV_DOOR_R = 17;  // the door handle's radius on screen, in pixels
+// The door a player tapped: its handle (handleOnly), or else near its line, within a few pixels on screen.
+function pvDoorAt(m, pt, s, handleOnly) {
+  let best = null, bd = handleOnly ? (PV_DOOR_R + 4) / s : 22 / s;
+  for (const x of pvSeenDoors(m)) {
+    const d = handleOnly ? Math.hypot(pt.x - doorMid(x).x, pt.y - doorMid(x).y) : segDist(pt, x);
+    if (d < bd) { bd = d; best = x; }
   }
   return best;
+}
+// Is the player's hero next to this door, on their turn? (Their token within a square of it.)
+function pvDoorReach(m, dr) {
+  if (!state.pvMyTurn) return false;
+  const me = (m.tokens || []).find(t => t.link && t.link === state.pvTurnId); if (!me) return false;
+  const sq = (m.grid && m.grid.s) || (m.sight && m.sight.sq) || me.s;
+  return segDist(me, dr) <= me.s / 2 + sq;
+}
+// The door handles: a round button in the middle of each door the player sees; it glows when they can use it now.
+const DOOR_ICON = { shut: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V3h12v18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 21h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/></svg>',
+  open: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V3h12v18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 3"/><path d="M6 3l7 3v17l-7-2z" fill="currentColor" opacity=".9"/><path d="M3 21h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' };
+function pvDrawDoors(m) {
+  const el = $('#pvDoors'); if (!el) return;
+  const can = !!(SITE && SITE.seatDoor && state.role === 'player' && !state.previewPlayer && state.me), pt = LANG === 'pt';
+  el.innerHTML = !can ? '' : pvSeenDoors(m).map(x => {
+    const c = doorMid(x), near = pvDoorReach(m, x);
+    const tip = near ? (x.o ? (pt ? 'Fechar a porta' : 'Close the door') : (pt ? 'Abrir a porta' : 'Open the door'))
+      : state.pvMyTurn ? (pt ? 'Chegue ao lado da porta para usá-la' : 'Move next to the door to use it') : (pt ? 'Você pode usar portas no seu turno' : 'You can use doors on your turn');
+    return `<div class="pv-door${x.o ? ' open' : ''}${near ? ' near' : ''}" style="left:${c.x}px;top:${c.y}px" title="${tip}">${DOOR_ICON[x.o ? 'open' : 'shut']}</div>`;
+  }).join('');
 }
 let pvDoorWait = null;
 function pvTapDoor(m, dr) {
@@ -4061,6 +4093,7 @@ function pvSeenToks(m) {
 let pvMoveWait = null;  // a move sent but not yet seen on the map: put the token back if the DM's app doesn't take it
 function pvDrawToks() {
   const m = state.pvMapData; if (!m) return;
+  pvDrawDoors(m);
   $('#pvToks').innerHTML = tokensHtml(pvSeenToks(m), { tags: state.pvTags, turn: state.pvTurnId, rot: pvCanMove });
   const b = $('#pvTagsBtn'); if (b) { b.setAttribute('aria-pressed', String(state.pvTags)); b.textContent = state.pvTags ? 'Names: on' : 'Names: off'; }  // creatures out of sight: not shown
   (m.tokens || []).forEach(t => { if (pvCanMove(t)) { const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(t.id)}"]`); if (el) el.classList.add('mine'); } });
@@ -4186,6 +4219,8 @@ function renderPvTab() {
     };
     pvViewer.onTap = pt => {
       const cur = state.pvMapData; if (!cur) return;
+      const hd = pvDoorAt(cur, pt, pvViewer.s, true);  // a door's handle
+      if (hd) { $('#pvPinNote').hidden = true; pvViewer.hideTip(); pvTapDoor(cur, hd); return; }
       // A token under the tap: show its name.
       const tk = pvSeenToks(cur).reverse().find(t => Math.hypot(pt.x - t.x, pt.y - t.y) <= t.s / 2);
       if (tk) { $('#pvPinNote').hidden = true; pvViewer.showTip(tk.x, tk.y - tk.s / 2, tk.name); return; }
