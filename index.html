@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-172005"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-172005"><\/script>')</script>
+<script src="site.js?b=20261215-173524"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-173524"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1685,7 +1685,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-172005';
+const APP_BUILD = '20261215-173524';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4199,6 +4199,26 @@ function pvSeenToks(m) {
   return toks.filter(t => pvMine(t) || (!solo && t.pc) || (inSight(m, t) && !pvDarkHides(m, t, solo)));
 }
 let pvMoveWait = null;  // a move sent but not yet seen on the map: put the token back if the DM's app doesn't take it
+/* While a player drags their own token, it moves on their copy of the map right away, with the light it carries, so
+   what their hero sees (light, line of sight, other creatures, doors) follows it at once instead of waiting for the
+   DM's app to send the map back. If the DM's app doesn't take the move, it goes back. */
+let pvLiveRaf = 0;
+function pvLiveMove(d) {
+  const m = state.pvMapData; if (!m) return;
+  const rt = (m.tokens || []).find(x => x.id === d.t.id); if (!rt) return;
+  if (!d.orig) {
+    const src = m.light && Array.isArray(m.light.src) ? m.light.src.find(q => +q.x === rt.x && +q.y === rt.y) : null;
+    d.orig = { map: m, t: rt, x: rt.x, y: rt.y, src };
+  }
+  rt.x = d.t.x; rt.y = d.t.y;
+  if (d.orig.src) { d.orig.src.x = rt.x; d.orig.src.y = rt.y; }
+  if (!pvLiveRaf) pvLiveRaf = requestAnimationFrame(() => { pvLiveRaf = 0; const cur = state.pvMapData; if (cur) { drawPvSvg(cur); pvDrawToks(); } });
+}
+function pvUndoLiveMove(o) {
+  if (!o) return;
+  if (state.pvMapData === o.map) { o.t.x = o.x; o.t.y = o.y; if (o.src) { o.src.x = o.x; o.src.y = o.y; } }  // (a newer map has the right place already)
+  const cur = state.pvMapData; if (cur) { drawPvSvg(cur); pvDrawToks(); }
+}
 function pvDrawToks() {
   const m = state.pvMapData; if (!m) return;
   pvDrawDoors(m);
@@ -4259,6 +4279,7 @@ function pvMoveTool() {
       snapTok(m, d.t);
       const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(d.t.id)}"]`);
       if (el) { el.style.left = (d.t.x - d.t.s / 2) + 'px'; el.style.top = (d.t.y - d.t.s / 2) + 'px'; }
+      pvLiveMove(d);
     },
     up(e) {
       const x = d; d = null; if (!x) return;
@@ -4267,10 +4288,10 @@ function pvMoveTool() {
       if (!x.moved) { if (pvViewer.onTap) pvViewer.onTap(pvViewer.toImage(e)); return; }
       const code = SITE.linkCode();
       SITE.seatMove(code, state.me.heroId, { tok: x.t.id, x: x.t.x, y: x.t.y, a: x.t.a || 0, turn: state.pvTurnId, at: Date.now() })
-        .catch(() => { toast(LANG === 'pt' ? 'Não foi possível mover o token. Tente de novo.' : 'Couldn’t move the token. Try again.'); pvDrawToks(); });
-      clearTimeout(pvMoveWait); pvMoveWait = setTimeout(pvDrawToks, 5000);
+        .catch(() => { toast(LANG === 'pt' ? 'Não foi possível mover o token. Tente de novo.' : 'Couldn’t move the token. Try again.'); pvUndoLiveMove(x.orig); pvDrawToks(); });
+      clearTimeout(pvMoveWait); pvMoveWait = setTimeout(() => { pvUndoLiveMove(x.orig); pvDrawToks(); }, 5000);
     },
-    cancel() { if (d) { const x = d; d = null; if (x.rot) { x.t.a = x.a0; pvDrawToks(); drawPvSvg(state.pvMapData); } else if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; } else pvDrawToks(); } }
+    cancel() { if (d) { const x = d; d = null; if (x.rot) { x.t.a = x.a0; pvDrawToks(); drawPvSvg(state.pvMapData); } else if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; } else { pvUndoLiveMove(x.orig); pvDrawToks(); } } }
   };
 }
 /* Website: the GM's app re-sends the map at least once a minute while it's live. A map that hasn't been re-sent for
