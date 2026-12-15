@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-124634"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-124634"><\/script>')</script>
+<script src="site.js?b=20261215-132120"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-132120"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -844,6 +844,10 @@ button.pv-thumb:hover { border-color: var(--accent); }
 .tok.turn { box-shadow: 0 0 0 4px #fff, 0 0 18px 8px var(--rim, #fff); }
 .tok.hid { opacity: .55; border-style: dashed; }
 .tok.fogged { opacity: .7; }
+/* name tags: kept the same size on screen whatever the zoom (--vs is the map's zoom) */
+.tok-tag { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: calc(3px / var(--vs, 1)); padding: calc(1px / var(--vs, 1)) calc(6px / var(--vs, 1));
+  border-radius: calc(6px / var(--vs, 1)); background: rgba(12, 12, 14, .78); color: #f3efe6; font: 600 calc(12px / var(--vs, 1))/1.3 var(--body, system-ui), system-ui, sans-serif;
+  white-space: nowrap; pointer-events: none; user-select: none; }
 .tok-hide { cursor: pointer; white-space: nowrap; }
 .tok-size.tok-hide { gap: 5px; color: var(--text); }
 .tok-size.tok-hide input { width: 16px; height: 16px; margin: 0; flex: none; }
@@ -1389,6 +1393,7 @@ button.cb-pic { cursor: zoom-in; }
         <button type="button" data-pvvis="all" aria-pressed="false">All</button>
       </span>
     </div>
+    <button type="button" class="btn small" data-act="pv-tags" id="pvTagsBtn" aria-pressed="true">Names: on</button>
     <div class="seg" role="group" aria-label="Tool">
       <button type="button" data-pvtool="move" aria-pressed="true">Move</button>
       <button type="button" data-pvtool="measure" aria-pressed="false">Rulers</button>
@@ -1655,7 +1660,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-124634';
+const APP_BUILD = '20261215-132120';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2887,6 +2892,7 @@ document.addEventListener('click', async ev => {
     if (isMeasureTool(state.mapTool)) { const m = curMap(); if (!(m && m.grid)) toast('Measuring needs a grid. Tap Grid or Adjust grid first.'); }
     renderMapWork(); return;
   }
+  if (t.dataset.act === 'pv-tags') { state.pvTags = !state.pvTags; ls.set('pb-pv-tags', state.pvTags); pvDrawToks(); return; }  // name tags on the players' map
   if (t.dataset.pvtool) { setPvTool(t.dataset.pvtool === 'measure' ? state.pvMeasureKind : t.dataset.pvtool); if (t.dataset.pvtool !== 'measure') $('#pvToolsMenu').hidden = true; $('#pvToolsBtn').setAttribute('aria-expanded', String(!$('#pvToolsMenu').hidden)); return; }
   if (t.dataset.pvvis) { state.pvShare = t.dataset.pvvis === 'all'; ls.set('pb-pv-share', state.pvShare); renderPvTools(); pvShareSoon(); return; }
   if (t.dataset.pvashape) {
@@ -3017,6 +3023,7 @@ document.addEventListener('click', async ev => {
     case 'map-send': sendMapToPlayers(); break;
     case 'map-stop': stopShowingMap(); break;
     case 'map-undo': undoMarks(); break;
+    case 'map-tags': state.mapTags = !state.mapTags; ls.set('pb-map-tags', state.mapTags); renderMapWork(); break;
     case 'map-sync': state.mapSync = !state.mapSync; ls.set('pb-map-sync', state.mapSync); renderMapWork(); if (state.shownMap) pushMapSoon(0);
       toast(state.mapSync ? 'Sync view is on: players see what you see while this map is on their screen.' : 'Sync view is off: players move the map themselves.'); break;
     case 'map-add-token': openTokPick(); break;
@@ -3766,7 +3773,7 @@ function inCone(v, pt, sq) {
 /* --- the viewer: pan with a drag, zoom with the wheel or a pinch (shared by the DM and the players) --- */
 function makeViewer(stage, canvas) {
   const v = { s: 1, x: 0, y: 0, w: 1, h: 1, fitS: 1, pts: new Map(), pinch: null, drag: null, tool: null, onTap: null };
-  v.apply = () => { canvas.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.s})`; if (v.tip && !v.tip.hidden && v.tipAt) { v.tip.style.left = (v.x + v.tipAt.x * v.s) + 'px'; v.tip.style.top = (v.y + v.tipAt.y * v.s) + 'px'; } if (v.onChange) v.onChange(); };
+  v.apply = () => { canvas.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.s})`; canvas.style.setProperty('--vs', v.s); if (v.tip && !v.tip.hidden && v.tipAt) { v.tip.style.left = (v.x + v.tipAt.x * v.s) + 'px'; v.tip.style.top = (v.y + v.tipAt.y * v.s) + 'px'; } if (v.onChange) v.onChange(); };
   // A small tooltip above a point of the map (map pixels): pin labels and token names. It moves with the map.
   v.tip = stage.querySelector('.map-tip');
   v.showTip = (x, y, text) => { if (!v.tip || !text) return; v.tipAt = { x, y }; v.tip.textContent = text; v.tip.style.left = (v.x + x * v.s) + 'px'; v.tip.style.top = (v.y + y * v.s) + 'px'; v.tip.hidden = false; };
@@ -4042,11 +4049,13 @@ function setPvTool(tool) {
   state.pvTool = tool; state.pvRuler = null; state.pvArea = null; state.pvAreaDrag = null;
   renderPvTools(); pvDrawMeasure();
 }
+state.pvTags = ls.get('pb-pv-tags', true) !== false;
 const pvCanMove = t => !!(SITE && SITE.seatMove && state.role === 'player' && !state.previewPlayer && state.me && state.pvMyTurn && t && t.link && t.link === state.pvTurnId);
 let pvMoveWait = null;  // a move sent but not yet seen on the map: put the token back if the DM's app doesn't take it
 function pvDrawToks() {
   const m = state.pvMapData; if (!m) return;
-  $('#pvToks').innerHTML = tokensHtml((m.tokens || []).filter(t => t.pc || (inSight(m, t) && !pvDarkHides(m, t))), { turn: state.pvTurnId, rot: pvCanMove });  // creatures out of sight: not shown
+  $('#pvToks').innerHTML = tokensHtml((m.tokens || []).filter(t => t.pc || (inSight(m, t) && !pvDarkHides(m, t))), { tags: state.pvTags, turn: state.pvTurnId, rot: pvCanMove });
+  const b = $('#pvTagsBtn'); if (b) { b.setAttribute('aria-pressed', String(state.pvTags)); b.textContent = state.pvTags ? 'Names: on' : 'Names: off'; }  // creatures out of sight: not shown
   (m.tokens || []).forEach(t => { if (pvCanMove(t)) { const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(t.id)}"]`); if (el) el.classList.add('mine'); } });
 }
 function pvMoveTool() {
@@ -4214,7 +4223,8 @@ function tokensHtml(list, opt = {}) {
     return `<div class="${cls}" data-tok="${esc(t.id)}" title="${esc(t.name)}" style="left:${t.x - t.s / 2}px;top:${t.y - t.s / 2}px;width:${t.s}px;height:${t.s}px;border-width:${Math.max(2, Math.round(t.s * 0.07))}px;--rim:${t.rim}">`
       + (isAssetId(t.img) ? `<img src="${imgSrc(t.img)}" alt="" draggable="false">` : `<span style="font-size:${Math.round(t.s * 0.45)}px">${esc((t.name || '?')[0].toUpperCase())}</span>`)
       // the facing dot: drag it round the token to turn it (opt.rot says who may)
-      + `<i class="tok-face" style="transform:rotate(${t.a || 0}deg);--d:${Math.max(8, Math.round(t.s * 0.2))}px"><b class="tok-rot${!opt.rot || opt.rot(t) ? ' can' : ''}" title="Drag to turn"></b></i></div>`;
+      + `<i class="tok-face" style="transform:rotate(${t.a || 0}deg);--d:${Math.max(8, Math.round(t.s * 0.2))}px"><b class="tok-rot${!opt.rot || opt.rot(t) ? ' can' : ''}" title="Drag to turn"></b></i>`
+      + (opt.tags && t.name ? `<div class="tok-tag no-tr">${esc(t.name)}</div>` : '') + '</div>';
   }).join('');
 }
 /*@gm:25*/
@@ -4546,7 +4556,8 @@ const PT = {
   "See-through brush to colour areas": "Pincel transparente para colorir áreas", "Paint": "Pintar", "Tap the map to write text": "Toque no mapa para escrever texto", "Text": "Texto",
   "Tap a mark to delete it": "Toque numa marca para apagá-la", "Erase": "Apagar", "Who sees new marks": "Quem vê as novas marcas", "Players see": "Jogadores veem", "DM only": "Só o mestre",
   "↶ Undo": "↶ Desfazer", "Players' map follows your zoom and position while it's on their screen": "O mapa dos jogadores segue seu zoom e posição enquanto estiver na tela deles",
-  "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim",
+  "Sync view: off": "Sincronizar visão: não", "Sync view: on": "Sincronizar visão: sim", "Names: on": "Nomes: sim", "Names: off": "Nomes: não",
+  "Show the names under the tokens on your screen": "Mostrar os nomes embaixo dos tokens na sua tela",
   "Grid: on": "Grade: sim", "Grid: off": "Grade: não", "Snap: on": "Encaixar: sim", "Snap: off": "Encaixar: não", "Adjust grid": "Ajustar grade",
   "Fit to a square ▭": "Ajustar a um quadrado ▭", "Square": "Quadrado", "px": "px", "Squares across": "Quadrados na largura", "Lines": "Linhas",
   "Snap all tokens": "Encaixar todos os tokens", "Ruler": "Régua", "Area": "Área", "Rulers": "Réguas", "Attacks and ability rolls": "Ataques e testes", "Character sheet": "Ficha", "Attack": "Ataque", "Ability roll": "Teste", "+ Attack": "+ Ataque", "+ Ability roll": "+ Teste", "Name, e.g. Longsword": "Nome, ex.: Espada longa", "Name, e.g. Stealth": "Nome, ex.: Furtividade", "To hit (d20 +)": "Acerto (d20 +)", "Modifier (d20 +)": "Modificador (d20 +)", "e.g. 1d8+3": "ex.: 1d8+3", "Attacks and ability rolls the player taps on their screen. Players can edit them too.": "Ataques e testes que o jogador toca na tela dele. Os jogadores também podem editá-los.", "My rolls": "Minhas rolagens", "Everyone sees": "Todos veem", "Only the GM sees": "Só o mestre vê", "Who sees your rolls": "Quem vê suas rolagens", "Rolls stay on this screen": "As rolagens ficam nesta tela", "Tap dice to add them": "Toque nos dados para somá-los", "Modifier": "Modificador", "Lower the modifier": "Diminuir o modificador", "Raise the modifier": "Aumentar o modificador", "Roll": "Rolar", "To hit": "Acerto", "Disadvantage": "Desvantagem", "Normal": "Normal", "Advantage": "Vantagem", "Join the table with a hero to use their rolls.": "Entre na mesa com um herói para usar as rolagens dele.", "Tap Edit to add attacks and ability rolls.": "Toque em Editar para adicionar ataques e testes.", "No rolls on your hero’s card yet. Tap Edit to add attacks and ability rolls.": "Nenhuma rolagem na ficha do seu herói ainda. Toque em Editar para adicionar ataques e testes.", "Saving through the GM’s app…": "Salvando pelo app do mestre…", "Your rolls show here.": "Suas rolagens aparecem aqui.", "Show the dice": "Mostrar os dados", "Hide the dice": "Esconder os dados", "Darkvision (ft)": "Visão no escuro (pés)", "Drag to turn": "Arraste para girar","Line of sight: each player sees only what their hero sees": "Linha de visão: cada jogador vê só o que o seu herói vê",
