@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261214-230226"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261214-230226"><\/script>')</script>
+<script src="site.js?b=20261215-124127"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-124127"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1653,7 +1653,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261214-230226';
+const APP_BUILD = '20261215-124127';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2245,7 +2245,7 @@ function csSync() { const el = $('#csSync'); if (el) el.hidden = !csLive(); }
 
 /* ---- drawing ---- */
 const csPips = (k, i, n, on, cls) => `<span class="cs-pips">${Array.from({ length: n }, (_, j) => `<button type="button" class="cs-pip${j < on ? ' on' : ''}${cls ? ' ' + cls : ''}" data-cs="pip" data-k="${k}" data-i="${i}" data-j="${j}" aria-label="${j + 1}"></button>`).join('')}</span>`;
-const csIn = (f, v, o = {}) => `<input class="cs-in${o.cls ? ' ' + o.cls : ''}" data-f="${f}"${o.int ? ` data-t="int" data-lo="${o.lo ?? 0}" data-hi="${o.hi ?? 999}" type="number" inputmode="numeric" min="${o.lo ?? 0}" max="${o.hi ?? 999}"` : ` maxlength="${o.max || 40}"`}${o.live ? ' data-live="1"' : ''}${o.ph ? ` placeholder="${o.ph}"` : ''}${o.aria ? ` aria-label="${o.aria}"` : ''} value="${esc(v ?? '')}">`;
+const csIn = (f, v, o = {}) => `<input class="cs-in${o.cls ? ' ' + o.cls : ''}" data-f="${f}"${o.int ? ` data-t="int" data-lo="${o.lo ?? 0}" data-hi="${o.hi ?? 999}" type="text" inputmode="${(o.lo ?? 0) < 0 ? 'text' : 'numeric'}" maxlength="4" autocomplete="off"` : ` maxlength="${o.max || 40}"`}${o.live ? ' data-live="1"' : ''}${o.ph ? ` placeholder="${o.ph}"` : ''}${o.aria ? ` aria-label="${o.aria}"` : ''} value="${esc(v ?? '')}">`;
 const csLbl = t => `<span class="cs-lbl">${t}</span>`;
 function csHistHtml() {
   const log = state.pvMyLog;
@@ -2382,7 +2382,7 @@ function renderPvCs(force) {
   if (key === csKey && !force) { csSync(); return; }
   csKey = key;
   const body = $('#pvCsBody'), a = document.activeElement;
-  const keep = a && body.contains(a) && (a.dataset.f || a.id === 'csAmt') ? { f: a.dataset.f, id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
+  const keep = a && body.contains(a) && (a.dataset.f || a.id === 'csAmt') ? { f: a.dataset.f, id: a.id, v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
   const scrolls = [...body.querySelectorAll('.cs-side')].map(x => x.scrollTop);
   sh.classList.toggle('cs-editing', ed);
   const TABS = [['sk', 'Skills'], ['ac', 'Actions'], ['ft', 'Features'], ['rs', 'Resources'], ['iv', 'Inventory'], ['nt', 'Notes']];
@@ -2399,7 +2399,7 @@ function renderPvCs(force) {
   body.querySelectorAll('.cs-side').forEach((x, i) => { x.scrollTop = scrolls[i] || 0; });
   if (keep) {
     const n = keep.id ? body.querySelector('#' + keep.id) : body.querySelector(`[data-f="${keep.f}"]`);
-    if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(keep.s, keep.e); } catch {} }
+    if (n) { if (n.value !== keep.v && n.tagName !== 'SELECT') n.value = keep.v; n.focus({ preventScroll: true }); try { if (keep.s != null) n.setSelectionRange(keep.s, keep.e); } catch {} }
   }
 }
 function openPvCs(edit) { if (!state.me && !csGm.on) return; $('#pvCharSheet').hidden = false; if (edit) state.pvCsEdit = true; renderPvCs(true); }
@@ -2497,7 +2497,7 @@ function csInput(e) {
   if (t.id === 'csZoom' && csPd) { csPd.zoom = +t.value; csPd.tokDirty = true; csPaintTok(); return; }
   const f = t.dataset && t.dataset.f; if (!f) return;
   let v = t.value;
-  if (t.dataset.t === 'int') { if (v === '' || v === '-') return; v = clampInt(v, +t.dataset.lo, +t.dataset.hi); }
+  if (t.dataset.t === 'int') { if (!/^\s*-?\d+\s*$/.test(v)) return; v = clampInt(v, +t.dataset.lo, +t.dataset.hi); }
   if (/^r\.\d+\.dmg$/.test(f)) t.classList.toggle('bad', !!v && !normDice(v));
   csEdit(c => csSet(c, f, v), !!t.dataset.live);
 }
@@ -2637,6 +2637,8 @@ function csLeaveDied(now) {
     if (e.target.dataset && e.target.dataset.cs === 'edit') { state.pvCsEdit = e.target.checked; renderPvCs(true); }
     else if (e.target.id === 'csPicIn') csPicFile(e);
   });
+  // leaving a number box: show the number that was saved (an out-of-range or half-typed one goes back)
+  sh.addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.t === 'int') setTimeout(() => renderPvCs(true), 0); });
   $('#csDied').addEventListener('click', () => csLeaveDied());
   sh.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#csPicDlg').open) { e.stopPropagation(); return; } if (!$('#csDied').hidden && ['Escape', 'Enter', ' '].includes(e.key)) { e.preventDefault(); e.stopPropagation(); csLeaveDied(); } });
   $('#csTok').addEventListener('wheel', e => {
