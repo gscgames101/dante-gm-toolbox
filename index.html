@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-174629"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-174629"><\/script>')</script>
+<script src="site.js?b=20261215-175623"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-175623"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1685,7 +1685,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-174629';
+const APP_BUILD = '20261215-175623';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4198,31 +4198,52 @@ function pvSeenToks(m) {
   const toks = m.tokens || [], solo = toks.some(pvMine);
   return toks.filter(t => pvMine(t) || (!solo && t.pc) || (inSight(m, t) && !pvDarkHides(m, t, solo)));
 }
-let pvMoveWait = null;  // a move sent but not yet seen on the map: put the token back if the DM's app doesn't take it
 /* While a player drags their own token, it moves on their copy of the map right away, with the light it carries, so
    what their hero sees (light, line of sight, other creatures, doors) follows it at once instead of waiting for the
    DM's app to send the map back. If the DM's app doesn't take the move, it goes back. */
 let pvLiveRaf = 0;
+/* The player's own move, kept on their screen while they drag and until the DM's app sends it back (or 5 s pass):
+   updates that arrive in between (often from before the move) would otherwise pull the token back for a moment. */
+let pvPending = null, pvPendT = 0;
+// m with the player's pending move put on it (a copy; the token's light moves with it)
+function pvWithPending(m) {
+  const p = pvPending; if (!m || !p) return m;
+  if (!p.drag && Date.now() > p.until) { pvPending = null; return m; }
+  const t = (m.tokens || []).find(x => x.id === p.id); if (!t) return m;
+  if (t.x === p.x && t.y === p.y && (t.a || 0) === (p.a || 0)) { if (!p.drag) pvPending = null; return m; }  // the DM's app has it
+  const L = m.light, src = L && Array.isArray(L.src) ? L.src.map(q => +q.x === t.x && +q.y === t.y ? { ...q, x: p.x, y: p.y } : q) : null;
+  return { ...m, tokens: m.tokens.map(x => x === t ? { ...t, x: p.x, y: p.y, a: p.a } : x), light: src ? { ...L, src } : L };
+}
+// The map on this screen as its own copy (tokens and lights), so moving a token here never changes what the DM's app sent.
+function pvOwnMap() {
+  const m = state.pvMapData; if (!m || m.own) return m;
+  const L = m.light;
+  return state.pvMapData = { ...m, own: true, tokens: (m.tokens || []).map(t => ({ ...t })), light: L && Array.isArray(L.src) ? { ...L, src: L.src.map(q => ({ ...q })) } : L };
+}
 function pvLiveMove(d) {
-  const m = state.pvMapData; if (!m) return;
+  const m = pvOwnMap(); if (!m) return;
   const rt = (m.tokens || []).find(x => x.id === d.t.id); if (!rt) return;
-  if (!d.orig) {
+  pvPending = { id: rt.id, x: d.t.x, y: d.t.y, a: d.t.a || 0, drag: true };
+  if (rt.x !== d.t.x || rt.y !== d.t.y) {
     const src = m.light && Array.isArray(m.light.src) ? m.light.src.find(q => +q.x === rt.x && +q.y === rt.y) : null;
-    d.orig = { map: m, t: rt, x: rt.x, y: rt.y, src };
+    rt.x = d.t.x; rt.y = d.t.y; if (src) { src.x = rt.x; src.y = rt.y; }
   }
-  rt.x = d.t.x; rt.y = d.t.y;
-  if (d.orig.src) { d.orig.src.x = rt.x; d.orig.src.y = rt.y; }
   pvRedrawSoon();
+}
+// The drag ended: keep the move for up to 5 s while the DM's app takes it (fail: put it back now).
+function pvPendingDone(ok) {
+  clearTimeout(pvPendT);
+  if (!pvPending) return;
+  if (!ok) { pvPending = null; pvMapCheck(true); return; }
+  pvPending.drag = false; pvPending.until = Date.now() + 5000;
+  pvPendT = setTimeout(() => { if (pvPending && !pvPending.drag) { pvPending = null; pvMapCheck(true); } }, 5100);
 }
 // light, sight, the creatures and doors this hero sees: redrawn together, at most once a frame
 function pvRedrawSoon() {
+  pvShownKey = null;  // drawn from this screen's own changes now: the next update from the DM's app is drawn again
   if (!pvLiveRaf) pvLiveRaf = requestAnimationFrame(() => { pvLiveRaf = 0; const cur = state.pvMapData; if (cur) { drawPvSvg(cur); pvDrawToks(); } });
 }
-function pvUndoLiveMove(o) {
-  if (!o) return;
-  if (state.pvMapData === o.map) { o.t.x = o.x; o.t.y = o.y; if (o.src) { o.src.x = o.x; o.src.y = o.y; } }  // (a newer map has the right place already)
-  const cur = state.pvMapData; if (cur) { drawPvSvg(cur); pvDrawToks(); }
-}
+
 function pvDrawToks() {
   const m = state.pvMapData; if (!m) return;
   pvDrawDoors(m);
@@ -4253,7 +4274,7 @@ function pvMoveTool() {
       }
       const rotEl = e.target && e.target.closest ? e.target.closest('.tok-rot.can') : null;
       if (rotEl) {  // their own token's facing dot, on their turn: turn it
-        const rt = (m.tokens || []).find(x => x.id === rotEl.closest('.tok').dataset.tok);
+        const rt = (pvOwnMap().tokens || []).find(x => x.id === rotEl.closest('.tok').dataset.tok);
         if (pvCanMove(rt)) { d = { rot: true, t: rt, a0: rt.a || 0 }; return true; }
       }
       const t = pvSeenToks(m).reverse().find(t => Math.hypot(pt.x - t.x, pt.y - t.y) <= t.s / 2);
@@ -4271,7 +4292,7 @@ function pvMoveTool() {
       }
       if (d.rot) {  // turning: the view cone follows straight away on this screen
         const a = faceTo(d.t, pvViewer.toImage(e)); if (a === (d.t.a || 0)) return;
-        d.t.a = a; d.moved = true;
+        d.t.a = a; d.moved = true; pvPending = { id: d.t.id, x: d.t.x, y: d.t.y, a, drag: true };
         const el = $('#pvToks').querySelector(`[data-tok="${CSS.escape(d.t.id)}"] .tok-face`); if (el) el.style.transform = `rotate(${a}deg)`;
         pvRedrawSoon();
         return;
@@ -4288,14 +4309,14 @@ function pvMoveTool() {
     up(e) {
       const x = d; d = null; if (!x) return;
       if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; pvDrawMeasure(); return; }  // stays until the next one
-      if (x.rot && !x.moved) return;
-      if (!x.moved) { if (pvViewer.onTap) pvViewer.onTap(pvViewer.toImage(e)); return; }
+      if (x.rot && !x.moved) { pvPending = null; return; }
+      if (!x.moved) { pvPending = null; if (pvViewer.onTap) pvViewer.onTap(pvViewer.toImage(e)); return; }
       const code = SITE.linkCode();
+      pvPendingDone(true);
       SITE.seatMove(code, state.me.heroId, { tok: x.t.id, x: x.t.x, y: x.t.y, a: x.t.a || 0, turn: state.pvTurnId, at: Date.now() })
-        .catch(() => { toast(LANG === 'pt' ? 'Não foi possível mover o token. Tente de novo.' : 'Couldn’t move the token. Try again.'); pvUndoLiveMove(x.orig); pvDrawToks(); });
-      clearTimeout(pvMoveWait); pvMoveWait = setTimeout(() => { pvUndoLiveMove(x.orig); pvDrawToks(); }, 5000);
+        .catch(() => { toast(LANG === 'pt' ? 'Não foi possível mover o token. Tente de novo.' : 'Couldn’t move the token. Try again.'); pvPendingDone(false); });
     },
-    cancel() { if (d) { const x = d; d = null; if (x.rot) { x.t.a = x.a0; pvDrawToks(); drawPvSvg(state.pvMapData); } else if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; } else { pvUndoLiveMove(x.orig); pvDrawToks(); } } }
+    cancel() { if (d) { const x = d; d = null; if (x.measure) { if (state.pvRuler) state.pvRuler.on = false; state.pvAreaDrag = null; } else { pvPendingDone(false); } } }
   };
 }
 /* Website: the GM's app re-sends the map at least once a minute while it's live. A map that hasn't been re-sent for
@@ -4322,7 +4343,7 @@ function pvMapSeen(d) {
 }
 function pvMapCheck(force) {
   const live = !!(pvMapDoc && pvMapDoc.map && Date.now() - pvMapFreshAt < PV_MAP_STALE);
-  if (force === true || live !== !!state.pvMapData) setPvMap(live ? pvMapMerged() : null);
+  if (force === true || live !== !!state.pvMapData) setPvMap(live ? pvWithPending(pvMapMerged()) : null);
 }
 function setPvMap(d) {
   if (d && d.lang && state.role === 'player' && !state.previewPlayer && d.lang !== LANG) setLang(d.lang, false);
@@ -4336,7 +4357,7 @@ function setPvMap(d) {
   if (!state.pvMapData && state.pvTab === 'map' && !SITE) state.pvTab = 'init';  // website: the Map tab says "No live map"
   renderPvTab();
 }
-let pvShownKey = null;  // what the players' map was last drawn from
+let pvShownKey = null, pvViewKey = null;  // what the players' map was last drawn from; the DM's view it last followed
 function renderPvTab() {
   const has = !!state.pvMapData, onMap = (has || !!SITE) && state.pvTab === 'map';
   $('#pvSwitch').hidden = !(has || SITE);
@@ -4350,7 +4371,7 @@ function renderPvTab() {
   const m = state.pvMapData;
   $('#pvMapName').textContent = m.name || 'Map';
   if (!pvViewer) {
-    pvViewer = makeViewer($('#pvStage'), $('#pvCanvas')); pvShownKey = null;
+    pvViewer = makeViewer($('#pvStage'), $('#pvCanvas')); pvShownKey = null; pvViewKey = null;
     pvViewer.tool = pvMoveTool(); pvViewer.onChange = pvZoomRedraw;
     // Mouse hover: token names and pin labels as a tooltip (nothing under fog).
     pvViewer.onHover = pt => {
@@ -4386,11 +4407,12 @@ function renderPvTab() {
   }
   loadMapInto(pvViewer, $('#pvMapImg'), $('#pvSvg'), m);
   const { sentAt, view, ...shown } = m, key = JSON.stringify([shown, state.pvTurnId, state.pvMyTurn, state.me && state.me.heroId, LANG]);
-  if (key !== pvShownKey) { pvShownKey = key; pvDrawMeasure(); pvDrawToks(); clearTimeout(pvMoveWait); }
+  if (key !== pvShownKey) { pvShownKey = key; pvDrawMeasure(); pvDrawToks(); }
   renderPvTools();
   // Following the DM's view ("Sync view") or, if not, keep fitting the map until the player zooms in.
   pvViewer.follow = m.view && m.view.vw ? m.view : null;
-  requestAnimationFrame(() => { if (pvViewer.follow) pvViewer.applyView(pvViewer.follow); else if (Math.abs(pvViewer.s - pvViewer.fitS) < 1e-6 || pvViewer.w <= 1) pvViewer.fit(); });
+  const vk = pvViewer.follow ? JSON.stringify(pvViewer.follow) : null, newView = vk !== pvViewKey; pvViewKey = vk;
+  requestAnimationFrame(() => { if (pvViewer.follow) { if (newView) pvViewer.applyView(pvViewer.follow); } else if (Math.abs(pvViewer.s - pvViewer.fitS) < 1e-6 || pvViewer.w <= 1) pvViewer.fit(); });
 }
 
 /* ---------- tokens ----------
