@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-175623"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-175623"><\/script>')</script>
+<script src="site.js?b=20261215-180133"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-180133"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1685,7 +1685,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-175623';
+const APP_BUILD = '20261215-180133';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -4113,11 +4113,14 @@ function pvTapDoor(m, dr) {
   const sq = (m.grid && m.grid.s) || (m.sight && m.sight.sq) || (me ? me.s : 0);
   if (!me || segDist(me, dr) > me.s / 2 + sq) { toast(pt ? 'Seu token precisa estar ao lado da porta.' : 'Your token needs to be next to the door.'); return; }
   if (dr.l) { toast(pt ? 'Está trancada.' : 'It’s locked.'); return; }
+  // it opens here at once; the GM's app opens it for everyone and sends the map again. If that doesn't happen, it goes back.
+  const was = !!dr.o; clearTimeout(pvDoorWait);
+  pvDoorPending = { id: dr.id, o: !was, until: Date.now() + 6000 };
+  pvShownKey = null; pvMapCheck(true);
+  const undo = msg => { if (pvDoorPending && pvDoorPending.id === dr.id) { pvDoorPending = null; pvShownKey = null; pvMapCheck(true); if (msg) toast(msg); } };
   SITE.seatDoor(SITE.linkCode(), state.me.heroId, { door: dr.id, turn: state.pvTurnId, at: Date.now() })
-    .catch(() => toast(pt ? 'Não foi possível mexer na porta. Tente de novo.' : 'Couldn’t use the door. Try again.'));
-  // the GM's app opens it and sends the map again; if nothing changes, say so
-  const was = dr.o; clearTimeout(pvDoorWait);
-  pvDoorWait = setTimeout(() => { const now = ((state.pvMapData || {}).doors || []).find(x => x.id === dr.id); if (now && now.o === was) toast(pt ? 'A porta não se mexeu.' : 'The door didn’t move.'); }, 6000);
+    .catch(() => undo(pt ? 'Não foi possível mexer na porta. Tente de novo.' : 'Couldn’t use the door. Try again.'));
+  pvDoorWait = setTimeout(() => undo(pt ? 'A porta não se mexeu.' : 'The door didn’t move.'), 6100);
 }
 const pvLight = { gray: $('#pvGrayC'), shade: $('#pvShadeC'), tint: $('#pvTintC'), img: $('#pvMapImg') };
 // The players' map drawing: grid and marks, then darkness and fog (they hide marks too), then measurements on top.
@@ -4205,6 +4208,27 @@ let pvLiveRaf = 0;
 /* The player's own move, kept on their screen while they drag and until the DM's app sends it back (or 5 s pass):
    updates that arrive in between (often from before the move) would otherwise pull the token back for a moment. */
 let pvPending = null, pvPendT = 0;
+/* A door the player just opened or closed, shown that way here until the DM's app sends it back (or 6 s pass). A
+   closed door is a wall: its line is taken out of (or put back in) the walls that block light and sight. */
+let pvDoorPending = null;
+function pvDoorSet(m, id, o) {
+  const dr = (m.doors || []).find(x => x.id === id); if (!dr || !!dr.o === o) return m;
+  const seg = [dr.x1, dr.y1, dr.x2, dr.y2];
+  const fix = w => {
+    if (!Array.isArray(w)) return w;
+    if (!o) return w.concat(seg);
+    for (let i = 0; i + 3 < w.length; i += 4) if (w[i] === seg[0] && w[i + 1] === seg[1] && w[i + 2] === seg[2] && w[i + 3] === seg[3]) return w.slice(0, i).concat(w.slice(i + 4));
+    return w;
+  };
+  return { ...m, doors: m.doors.map(x => x === dr ? { ...x, o } : x),
+    light: m.light ? { ...m.light, walls: fix(m.light.walls) } : m.light, sight: m.sight ? { ...m.sight, walls: fix(m.sight.walls) } : m.sight };
+}
+function pvDoorPendingOn(m) {
+  const p = pvDoorPending; if (!m || !p) return m;
+  const dr = (m.doors || []).find(x => x.id === p.id);
+  if (!dr || Date.now() > p.until || !!dr.o === p.o) { pvDoorPending = null; return m; }  // the DM's app has it (or not after all)
+  return pvDoorSet(m, p.id, p.o);
+}
 // m with the player's pending move put on it (a copy; the token's light moves with it)
 function pvWithPending(m) {
   const p = pvPending; if (!m || !p) return m;
@@ -4343,7 +4367,7 @@ function pvMapSeen(d) {
 }
 function pvMapCheck(force) {
   const live = !!(pvMapDoc && pvMapDoc.map && Date.now() - pvMapFreshAt < PV_MAP_STALE);
-  if (force === true || live !== !!state.pvMapData) setPvMap(live ? pvWithPending(pvMapMerged()) : null);
+  if (force === true || live !== !!state.pvMapData) setPvMap(live ? pvDoorPendingOn(pvWithPending(pvMapMerged())) : null);
 }
 function setPvMap(d) {
   if (d && d.lang && state.role === 'player' && !state.previewPlayer && d.lang !== LANG) setLang(d.lang, false);
