@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261215-180816"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-180816"><\/script>')</script>
+<script src="site.js?b=20261215-190224"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261215-190224"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1355,6 +1355,12 @@ button.cb-pic { cursor: zoom-in; }
 .saves-ed .re-f { display: grid; gap: 3px; font-size: .72rem; font-weight: 700; color: var(--muted); text-align: center; }
 .saves-ed input { width: 100%; min-width: 0; text-align: center; padding-left: 2px; padding-right: 2px; }
 .pv-dice-pane .saves-ed { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pv-aura { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; }
+.pv-aura-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pv-aura-r { display: flex; align-items: center; gap: 6px; }
+.pv-aura-r span { flex: 1; color: var(--muted); font-size: .85rem; }
+.pv-aura-r b { min-width: 4em; text-align: center; }
+.pv-aura-note { margin: 0; font-size: .78rem; }
 .pv-sub { display: block; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .pv-saves { display: grid; gap: 6px; }
 .pv-saves-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -1432,7 +1438,6 @@ button.cb-pic { cursor: zoom-in; }
         <button type="button" data-pvashape="cone">Cone</button>
         <button type="button" data-pvashape="cube">Cube</button>
         <button type="button" data-pvashape="sphere">Sphere / cylinder</button>
-        <button type="button" data-pvashape="emanation">Emanation</button>
       </div>
       <div class="ptm-sizes" id="pvAreaOpts" hidden>
         <label class="pv-area-size" id="pvAreaSizeWrap"><span id="pvAreaSizeLbl">Radius</span> <input id="pvAreaSize" type="number" min="5" max="500" step="5" inputmode="numeric"> <span>ft</span></label>
@@ -1703,7 +1708,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261215-180816';
+const APP_BUILD = '20261215-190224';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -2176,7 +2181,8 @@ function renderPvDice(force) {
   if (!open) { el.innerHTML = ''; pvDiceKey = ''; return; }
   if (state.pvRollsEdit && !force) return;  // don't wipe what they're typing
   const mine = pvMyRolls(), saves = pvMySaves(), share = pvCanShare();
-  const key = JSON.stringify([state.pvDiceTab, state.pvPriv, state.pvMode, state.pvPool, state.pvMyLog.slice(0, 6), mine, saves, share, !!state.me, state.pvRollsEdit, !!state.pvRollsPend, LANG]);
+  const key = JSON.stringify([state.pvDiceTab, state.pvPriv, state.pvMode, state.pvPool, state.pvMyLog.slice(0, 6), mine, saves, share, !!state.me, state.pvRollsEdit, !!state.pvRollsPend, LANG, state.pvAura,
+    !!(state.pvMapData && (state.pvMapData.tokens || []).some(pvMine))]);
   if (key === pvDiceKey && !force) return;
   pvDiceKey = key;
   const scroll = el.querySelector('.pv-dice-scroll'), top = scroll ? scroll.scrollTop : 0;
@@ -2212,7 +2218,13 @@ function pvMineHtml(edId, full) {
     </div>` : '';
   if (state.pvRollsEdit) return `<div class="rolls-ed" id="${edId}">${prof}<span class="pv-sub">Saving throws</span>${savesEdHtml(saves)}<span class="pv-sub">Attacks and ability rolls</span>${rollsEdHtml(mine)}</div><p class="err pv-rolls-err" hidden></p>
       <div class="pv-pool-btns"><button type="button" class="btn small" data-act="pv-rolls-cancel">Cancel</button><button type="button" class="btn small primary" data-act="pv-rolls-save" data-ed="${edId}">Save</button></div>`;
-  return `<div class="pv-saves"><span class="pv-sub">Saving throws</span><div class="pv-saves-grid">${ABIL.map(a => `<button type="button" class="btn small" data-act="pv-save" data-save="${a}"><span>${a.toUpperCase()}</span> <b>${sgn(saves[a])}</b></button>`).join('')}</div></div>`
+  const au = state.pvAura, pt = LANG === 'pt', onMap = !!(state.pvMapData && (state.pvMapData.tokens || []).some(pvMine));
+  const aura = `<div class="pv-aura">
+      <div class="pv-aura-top"><span class="pv-sub" id="pvAuraL">Emanation</span><button type="button" class="switch" role="switch" data-act="pv-aura" aria-checked="${au.on}" aria-labelledby="pvAuraL"><span></span></button></div>
+      <div class="pv-aura-r"><span>Radius</span><button type="button" class="icon-btn" data-act="pv-aura-r" data-d="-5" aria-label="${pt ? 'Diminuir' : 'Smaller'}"${au.ft <= 5 ? ' disabled' : ''}>−</button><b class="no-tr">${au.ft} ${pt ? 'pés' : 'ft'}</b><button type="button" class="icon-btn" data-act="pv-aura-r" data-d="5" aria-label="${pt ? 'Aumentar' : 'Larger'}"${au.ft >= 120 ? ' disabled' : ''}>+</button></div>
+      <p class="hint pv-aura-note no-tr">${au.on && !onMap ? (pt ? 'Seu token não está no mapa.' : 'Your token isn’t on the map.') : (pt ? 'Sempre ao redor do seu token no mapa.' : 'Always round your token on the map.')}</p>
+    </div>`;
+  return aura + `<div class="pv-saves"><span class="pv-sub">Saving throws</span><div class="pv-saves-grid">${ABIL.map(a => `<button type="button" class="btn small" data-act="pv-save" data-save="${a}"><span>${a.toUpperCase()}</span> <b>${sgn(saves[a])}</b></button>`).join('')}</div></div>`
     + (mine.length ? `<span class="pv-sub">Attacks and ability rolls</span><ol class="pv-roll-list">${mine.map((r, i) => `<li class="pv-roll-card"><b class="no-tr">${esc(r.name)}</b><div class="pv-roll-btns">${r.k === 'atk'
       ? `<button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="hit"><span>To hit</span> <b>${sgn(r.hit)}</b></button><button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="dmg"><span>Damage</span> <b class="no-tr">${esc(r.dmg)}</b></button>`
       : `<button type="button" class="btn small" data-act="pv-myroll" data-i="${i}" data-part="abil"><span>Roll</span> <b>${sgn(r.mod)}</b></button>`}</div></li>`).join('')}</ol>`
@@ -2729,6 +2741,11 @@ function pvDiceAction(act, t) {
     case 'pv-mode': state.pvMode = ['adv', 'dis'].includes(t.dataset.pvmode) ? t.dataset.pvmode : 'normal'; break;
     case 'pv-die': { const f = +t.dataset.f; state.pvPool.d[f] = Math.min(20, (state.pvPool.d[f] || 0) + 1); break; }
     case 'pv-mod': state.pvPool.k = clampInt(state.pvPool.k + +t.dataset.d, -30, 30); break;
+    case 'pv-aura': case 'pv-aura-r':
+      if (act === 'pv-aura') state.pvAura.on = !state.pvAura.on; else state.pvAura.ft = Math.max(5, Math.min(120, state.pvAura.ft + +t.dataset.d));
+      ls.set('pb-pv-aura', state.pvAura);
+      if (state.pvMapData) drawPvSvg(state.pvMapData);
+      break;
     case 'pv-pool-clear': state.pvPool = { d: {}, k: 0 }; break;
     case 'pv-pool-roll': { const x = pvPoolText(); if (x) { pvRoll(x, x.replace(/\s/g, ''), 'pool'); state.pvPool = { d: {}, k: 0 }; } break; }
     case 'pv-myroll': {
@@ -2937,13 +2954,12 @@ document.addEventListener('click', async ev => {
     renderMapWork(); return;
   }
   if (t.dataset.act === 'pv-tags') { state.pvTags = !state.pvTags; ls.set('pb-pv-tags', state.pvTags); pvDrawToks(); return; }  // name tags on the players' map
-  if (t.dataset.pvvis) { state.pvShare = t.dataset.pvvis === 'all'; ls.set('pb-pv-share', state.pvShare); renderPvTools(); pvShareSoon(); return; }
+  if (t.dataset.pvvis) { state.pvShare = t.dataset.pvvis === 'all'; ls.set('pb-pv-share', state.pvShare); renderPvTools(); pvShareSoon(); pvAuraShareSoon(); return; }
   if (t.dataset.pvashape) {
     if (t.getAttribute('aria-pressed') === 'true') { setPvTool('move'); return; }  // the shape in use: stop measuring
     const kind = t.dataset.pvashape === 'ruler' ? 'ruler' : 'area';
     if (kind === 'area') state.areaShape = t.dataset.pvashape;
     state.pvMeasureKind = state.pvTool = kind; state.pvRuler = null; state.pvArea = null; state.pvAreaDrag = null;
-    $('#pvToolsMenu').hidden = true; $('#pvToolsBtn').setAttribute('aria-expanded', 'false');
     renderPvTools(); pvDrawMeasure(); return;
   }
   if (t.dataset.ashape === 'ruler') { state.measureKind = state.mapTool = 'ruler'; state.ruler = null; state.area = null; drawDmMarks(); renderAreaBar(); return; }
@@ -3136,7 +3152,7 @@ document.addEventListener('click', async ev => {
     case 'pv-side': state.pvSideOpen = !state.pvSideOpen; ls.set('pb-pv-side', state.pvSideOpen ? 'open' : 'closed'); renderPvSide();
       if (state.pvSideOpen && state.pvDiceOpen && matchMedia('(max-width: 640px)').matches) { state.pvDiceOpen = false; renderPvDice(); }
       break;
-    case 'pv-dice': case 'pv-dtab': case 'pv-priv': case 'pv-mode': case 'pv-die': case 'pv-mod': case 'pv-pool-clear': case 'pv-pool-roll':
+    case 'pv-dice': case 'pv-dtab': case 'pv-priv': case 'pv-mode': case 'pv-die': case 'pv-mod': case 'pv-pool-clear': case 'pv-pool-roll': case 'pv-aura': case 'pv-aura-r':
     case 'pv-myroll': case 'pv-save': case 'pv-cs': case 'pv-cs-close': case 'pv-pic': case 'pv-pic-del': case 'pv-rolls-edit': case 'pv-rolls-cancel': case 'pv-rolls-save': pvDiceAction(t.dataset.act, t); break;
     case 'rolls-add': case 'rolls-del': rollsEdAction(t.dataset.act, t); break;
     case 'fullscreen': toggleFullscreen(); break;
@@ -4147,7 +4163,8 @@ function drawPvSvg(m) {
   pvDrawnS = pvViewer ? pvViewer.s : 1;
   const others = (Array.isArray(m.pmeasures) ? m.pmeasures : []).filter(d => d && d.hero !== mine).map(d => measureDraw(cleanMeasure(d, d.who), k)).join('');
   $('#pvSvg').innerHTML = gridSvg(m, 'pv') + pvDoorsSvg(m, k) + marksSvg(m, m.marks || [], false);
-  $('#pvSvgTop').innerHTML = measureDraw(cleanMeasure(m.measure, ''), k) + others + measureDraw(pvMeasureData(m), k);
+  $('#pvSvgTop').innerHTML = measureDraw(cleanMeasure(m.measure, ''), k) + others + measureDraw(pvAuraData(m), k) + measureDraw(pvMeasureData(m), k);
+  pvAuraShareSoon();
   paintLight(pvLight, m, false, m);
 }
 // Measurement labels and lines are sized for the screen: redraw them after zooming (once per frame at most).
@@ -4193,6 +4210,7 @@ function renderPvTools() {
   $('#pvToolsWrap').hidden = !has;
   if (!has) { $('#pvToolsMenu').hidden = true; return; }
   const pvRulerOn = state.pvTool === 'ruler';
+  if (state.areaShape === 'emanation') state.areaShape = 'sphere';
   const measuring = state.pvTool !== 'move';
   $('#pvAreaOpts').hidden = !measuring || pvRulerOn;
   $('#pvMeasureNote').textContent = measuring ? (LANG === 'pt' ? 'Arraste no mapa para medir. Toque na forma de novo para parar.' : 'Drag on the map to measure. Tap the shape again to stop.')
@@ -4214,6 +4232,26 @@ function setPvTool(tool) {
   renderPvTools(); pvDrawMeasure();
 }
 state.pvTags = ls.get('pb-pv-tags', true) !== false;
+// The player's emanation (an aura, a Spirit Guardians…): on or off and its size in feet, round their own token.
+state.pvAura = (() => { const a = ls.get('pb-pv-aura', null); return { on: !!(a && a.on), ft: Math.max(5, Math.min(120, Math.round((+(a && a.ft) || 10) / 5) * 5)) }; })();
+function pvAuraData(m) {
+  if (!state.pvAura.on || !m || !m.grid || !state.me) return null;
+  const t = (m.tokens || []).find(pvMine); if (!t) return null;
+  const d = areaData(m, null, { shape: 'emanation', o: { x: t.x, y: t.y }, u: { x: 1, y: 0 }, sx: 1, sy: 1, size: state.pvAura.ft, width: 5, tok: t.id });
+  return d ? { ...d, map: m.id } : null;
+}
+// Shared like a measurement ("Who sees my measurements"), in its own place on the seat, so it stays while they measure.
+let pvAuraT = null, pvAuraKey = 'null';
+function pvAuraShareSoon() {
+  if (!SITE || !SITE.seatAura || !state.me || pvAuraT) return;
+  pvAuraT = setTimeout(() => {
+    pvAuraT = null;
+    const m = state.pvMapData, d = state.pvShare && m ? pvAuraData(m) : null, k = JSON.stringify(d);
+    if (k === pvAuraKey || !state.me) return;
+    pvAuraKey = k;
+    SITE.seatAura(SITE.linkCode(), state.me.heroId, d ? { ...d, at: Date.now() } : null).catch(() => { pvAuraKey = 'x'; });
+  }, 300);
+}
 const pvCanMove = t => !!(SITE && SITE.seatMove && state.role === 'player' && !state.previewPlayer && state.me && state.pvMyTurn && t && t.link && t.link === state.pvTurnId);
 /* The tokens a player's screen shows: their own hero always; everyone else (other heroes too) only when their hero
    can see them (line of sight, and light or darkvision). A screen whose hero isn't on the map sees what every hero sees. */

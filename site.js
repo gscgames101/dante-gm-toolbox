@@ -237,6 +237,8 @@
     seatDoor: (code, heroId, door) => fs.doc(`play/${code}/seats/${heroId}`).update({ door, seen: Date.now() }),
     // a player's ruler or area, when they choose "Everyone sees my measurements" (null clears it)
     seatMeasure: (code, heroId, measure) => fs.doc(`play/${code}/seats/${heroId}`).update({ measure, seen: Date.now() }),
+    // the player's emanation (round their own token): kept apart from their measurement
+    seatAura: (code, heroId, aura) => fs.doc(`play/${code}/seats/${heroId}`).update({ aura, seen: Date.now() }),
     // a player's latest dice rolls (the GM's app shows them and passes the public ones to everyone)
     seatRoll: (code, heroId, rollq) => fs.doc(`play/${code}/seats/${heroId}`).update({ rollq, seen: Date.now() }),
     // a player's changes to their hero's rolls (the GM's app saves them to the hero)
