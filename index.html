@@ -11,8 +11,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="site.js?b=20261216-130603"></script>
-<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261216-130603"><\/script>')</script>
+<script src="site.js?b=20261216-140336"></script>
+<script>if(!/^#players(\/|$)/.test(location.hash))document.write('<script src="gm.js?b=20261216-140336"><\/script>')</script>
 </head>
 <body><title>Dante's GM Toolbox</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1743,7 +1743,7 @@ const isAssetId = v => typeof v === 'string' && /^[0-9a-f]{32}$/i.test(v);
 const SITE = window.SITE || null;
 /* Website build stamp (filled in by build.ps1). The DM's screen sends it with every update; a player's screen that is
    older reloads itself once, so players never run outdated code (e.g. drawing new fog shapes wrong). */
-const APP_BUILD = '20261216-130603';
+const APP_BUILD = '20261216-140336';
 function reloadIfOutdated(d) {
   const b = d && d.build;
   if (!SITE || !b || APP_BUILD === '__BUILD__' || b <= APP_BUILD) return;
@@ -3117,6 +3117,7 @@ document.addEventListener('click', async ev => {
     case 'send-rolls': clearTimeout(playersTimer); publishPlayers(); break;
     case 'turn-prev': moveTurn(-1); break;
     case 'map-sb-close': state.mapSbFor = ''; renderMapSb(); break;
+    case 'map-sb-token': { const c = state.mapSbFor && encFind(state.mapSbFor); if (c) addFighterToken(c); break; }
     case 'map-sb-hero': { const c = encFind(state.mapSbFor), h = c && state.heroes.find(x => x.id === c.heroId); if (h) openHeroDlg(h); break; }
     case 'pvg-reset': showConfirm('Make a new link for this group? The current one stops working and everyone joins again with the new one.', 'Reset link', resetGroupLink); break;
     case 'pvg-copy': { const v = $('#pvGLink').value; if (!v || v === '…') break; navigator.clipboard.writeText(v).then(() => toast('Link copied'), () => { $('#pvGLink').select(); }); break; }
@@ -4737,7 +4738,7 @@ function setupFullscreen() {
    a whole piece of text that matches the table, so monsters, names and notes you typed are left alone.
    The DM's choice also goes to the players' screens. */
 const PT = {
-  "Gallery": "Galeria", "All pictures": "Todas as imagens", "+ New picture": "+ Nova imagem", "Search pictures…": "Buscar imagens…",
+  "Gallery": "Galeria", "+ Add token": "+ Adicionar token", "All pictures": "Todas as imagens", "+ New picture": "+ Nova imagem", "Search pictures…": "Buscar imagens…",
   "Search pictures": "Buscar imagens", "Picture folders": "Pastas de imagens", "Picture name": "Nome da imagem", "Send": "Enviar",
   "Send to players": "Enviar aos jogadores", "Picture added": "Imagem adicionada",
   "No group is at the table yet, so no one would see it.": "Nenhum grupo está na mesa ainda, então ninguém veria.",
